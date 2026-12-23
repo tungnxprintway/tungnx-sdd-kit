@@ -39,7 +39,7 @@ Sau đó nó tự cài lệnh `openspec`, cài skill, tạo `openspec/`, thêm l
 
 Cài xong, commit `skills-lock.json` (nếu cài theo project), `openspec/`, `AGENTS.md`, `CLAUDE.md` và `.gitignore`. Thư mục skill không commit.
 
-Kit dừng lại, không ghi đè, khi gặp skill trùng tên từ nguồn khác hoặc skill bạn đã sửa tay.
+Kit không ghi đè và không xóa thứ nó không tạo ra: skill trùng tên từ nguồn khác, skill đã sửa tay, `openspec/` có sẵn. Lệnh gỡ bỏ qua repo chưa cài kit, và giữ nguyên `openspec/` nếu trong đó có bất kỳ file nào của bạn.
 
 ### Lệnh không cần hỏi
 

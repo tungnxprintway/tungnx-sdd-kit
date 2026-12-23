@@ -275,12 +275,23 @@ def connect_repo(root: Path, agents: list[str], skills_here: bool) -> None:
         print("  ✓ Hermes tin cậy repo này")
 
 
+def refuse_other_openspec(root: Path) -> None:
+    """An OpenSpec setup this kit did not make is the user's to change, not ours to overwrite."""
+    config = root / "openspec/config.yaml"
+    if config.is_file() and not re.search(r"^schema:[ \t]*sdd[ \t]*$", config.read_text(encoding="utf-8"), re.M):
+        raise KitError(f"{config}: đang dùng schema khác; đổi thành `schema: sdd` trước")
+    if connected(root):
+        return
+    if (root / SCHEMA_DIR).exists():
+        raise KitError(f"{root / SCHEMA_DIR}: đã có schema `sdd` không do kit tạo; đổi tên nó trước")
+    if (root / "openspec").exists() and not config.is_file():
+        raise KitError(f"{root}/openspec: đã có OpenSpec nhưng thiếu config.yaml; tạo file đó với `schema: sdd` trước")
+
+
 def install(repos: list[Path], agents: list[str], is_global: bool) -> int:
     versions = load_versions()
     for root in repos:
-        config = root / "openspec/config.yaml"
-        if config.is_file() and not re.search(r"^schema:[ \t]*sdd[ \t]*$", config.read_text(encoding="utf-8"), re.M):
-            raise KitError(f"{config}: đang dùng schema khác; đổi thành `schema: sdd` trước")
+        refuse_other_openspec(root)
     print("Máy")
     prepare_machine(versions)
     if is_global:
@@ -319,19 +330,47 @@ def cmd_restore(args: argparse.Namespace) -> int:
     return report(root, versions)
 
 
+def connected(root: Path) -> bool:
+    """Whether this kit set up the repository. Nothing in any other repository may be removed."""
+    agents = root / "AGENTS.md"
+    return "<!-- sdd-kit:start -->\n## Spec-driven workflow" in (
+        agents.read_text(encoding="utf-8") if agents.is_file() else ""
+    ) or has_kit_skills(Place(root))
+
+
+def has_kit_skills(place: Place) -> bool:
+    return bool(place.locked().keys() & set(KIT_SKILLS))
+
+
 def uninstall(repos: list[Path], is_global: bool) -> int:
-    versions = load_versions()
+    versions, failed = load_versions(), 0
     for place in [*([Place(None)] if is_global else []), *(Place(root) for root in repos)]:
         print(place.name)
-        names = sorted((set(wanted(versions, "repo")) | set(KIT_SKILLS)) & place.locked().keys())
-        if names:
-            run(skills_cli(versions, "remove", *names, *place.flags, "-y"), place.root)
-        print(f"  ✓ đã gỡ {len(names)} skill")
-        if place.is_global:
-            global_hashes().unlink(missing_ok=True)
-        else:
-            disconnect_repo(place.root)
-    return 0
+        if not (has_kit_skills(place) if place.is_global else connected(place.root)):
+            print("  • kit chưa cài ở đây, không đụng gì")
+            continue
+        try:
+            remove_skills(place, versions)
+            if not place.is_global:
+                disconnect_repo(place.root)
+        except KitError as error:
+            print(f"  ✗ {error}")
+            failed = 1
+    return failed
+
+
+def remove_skills(place: Place, versions: dict) -> None:
+    if not has_kit_skills(place):
+        return
+    lock = place.locked()
+    source = {skill: s["repo"] for s in versions["sources"].values() for skill in s["skills"] if s["target"] == "repo"}
+    names = {n for n in lock if n in KIT_SKILLS or lock[n]["source"] == source.get(n)}
+    if edited := edited_skills(place, versions, names):
+        raise KitError(f"skill đã bị sửa tay, chưa gỡ gì: {', '.join(edited)}. Lưu phần sửa hoặc trả về bản gốc trước")
+    run(skills_cli(versions, "remove", *sorted(names), *place.flags, "-y"), place.root)
+    if place.is_global:
+        global_hashes().unlink(missing_ok=True)
+    print(f"  ✓ đã gỡ {len(names)} skill")
 
 
 def disconnect_repo(root: Path) -> None:
@@ -340,12 +379,26 @@ def disconnect_repo(root: Path) -> None:
     claude = root / "CLAUDE.md"
     if not (root / "AGENTS.md").exists() and claude.is_file() and claude.read_text(encoding="utf-8") == "@AGENTS.md\n":
         claude.unlink()
-    openspec = root / "openspec"
-    kept = [p for part in ("specs", "changes") for p in (openspec / part).rglob("*.md")]
-    if kept:
-        print(f"  • giữ openspec/: có {len(kept)} tài liệu của bạn")
-    elif openspec.is_dir():
-        shutil.rmtree(openspec)
+    remove_openspec(root)
+
+
+def remove_openspec(root: Path) -> None:
+    """Delete openspec/ only while every file in it is an unchanged copy from this kit."""
+    openspec, schema = root / "openspec", KIT / "openspec-schema"
+    originals = {root / SCHEMA_DIR / f.relative_to(schema): f for f in schema.rglob("*") if f.is_file()}
+    originals[openspec / "config.yaml"] = KIT / "templates/config.yaml"
+    files = [p for p in openspec.rglob("*") if p.is_symlink() or not p.is_dir()]
+    yours = [p for p in files if p.is_symlink() or p not in originals or p.read_bytes() != originals[p].read_bytes()]
+    if yours:
+        print(f"  • giữ nguyên openspec/: có {len(yours)} file của bạn hoặc đã sửa")
+        return
+    for file in files:
+        file.unlink()
+    for folder in sorted((p for p in openspec.rglob("*") if p.is_dir()), reverse=True):
+        folder.rmdir()
+    if openspec.is_dir():
+        openspec.rmdir()
+    print("  ✓ đã gỡ openspec/, luật trong AGENTS.md và .gitignore")
 
 
 def cmd_uninstall(args: argparse.Namespace) -> int:
@@ -408,8 +461,8 @@ def nearby_repos() -> list[Path]:
     return sorted(found)
 
 
-def ask_repos(title: str, minimum: int) -> list[Path]:
-    repos, here = nearby_repos(), Path.cwd().resolve()
+def ask_repos(title: str, minimum: int, installed: bool = False) -> list[Path]:
+    repos, here = [r for r in nearby_repos() if not installed or connected(r)], Path.cwd().resolve()
     options = [Option(str(r), r.name, str(r.parent)) for r in repos] + [Option("", "Đường dẫn khác…")]
     checked = {str(r) for r in repos if r == here or r in here.parents}
     chosen = prompts.multiselect(title, options, checked, minimum)
@@ -451,7 +504,7 @@ def guided() -> int:
         ],
     )
     if action == "doctor":
-        return max(report(root, load_versions()) for root in ask_repos("Kiểm tra repo nào?", 1))
+        return max(report(root, load_versions()) for root in ask_repos("Kiểm tra repo nào?", 1, installed=True))
 
     labels, agents = ask_agents() if action == "install" else ([], [])
     scope = prompts.select(
@@ -464,7 +517,7 @@ def guided() -> int:
     is_global = scope == "global"
 
     if action == "uninstall":
-        repos = ask_repos("Gỡ khỏi repo nào?", 0 if is_global else 1)
+        repos = ask_repos("Gỡ khỏi repo nào?", 0 if is_global else 1, installed=True)
         print("Sẽ gỡ:", ", ".join([*(["skill global"] if is_global else []), *(r.name for r in repos)]), "\n")
         return uninstall(repos, is_global) if prompts.confirm("Tiếp tục?", False) else 1
 

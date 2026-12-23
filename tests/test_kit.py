@@ -1,6 +1,11 @@
 """Offline tests: managed text blocks and the source id trace."""
 
+import contextlib
 import importlib.util
+import io
+import json
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -53,6 +58,78 @@ class Blocks(unittest.TestCase):
         self.file.write_text("<!-- sdd-kit:start -->\nhalf\n")
         with self.assertRaises(kit.KitError):
             kit.set_block(self.file, "one")
+
+
+class Ownership(unittest.TestCase):
+    """Uninstall and init must leave alone whatever the kit did not create."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        subprocess.run(["git", "init", "-q", tmp.name], check=True)
+
+    def write(self, files):
+        for name, text in files.items():
+            path = self.root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text)
+
+    def snapshot(self):
+        return {str(p.relative_to(self.root)): p.read_bytes() for p in self.root.rglob("*") if p.is_file() and ".git" not in p.parts}
+
+    def quietly(self, func, *args):
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            func(*args)
+        return out.getvalue()
+
+    def connect(self):
+        self.quietly(kit.connect_repo, self.root, ["claude-code"], True)
+
+    def test_uninstall_leaves_a_foreign_repo_untouched(self):
+        lock = {"version": 2, "skills": {"writing-plans": {"source": "obra/superpowers", "sourceType": "github"}}}
+        self.write(
+            {
+                "openspec/config.yaml": "schema: mine\n",
+                "openspec/schemas/mine/schema.yaml": "name: mine\n",
+                ".agents/skills/writing-plans/SKILL.md": "mine",
+                "skills-lock.json": json.dumps(lock),
+                "CLAUDE.md": "@AGENTS.md\n",
+            }
+        )
+        before = self.snapshot()
+        self.assertIn("không đụng gì", self.quietly(kit.uninstall, [self.root], False))
+        self.assertEqual(self.snapshot(), before)
+
+    def test_uninstall_removes_an_unchanged_setup(self):
+        self.connect()
+        self.quietly(kit.uninstall, [self.root], False)
+        self.assertEqual(self.snapshot(), {})
+        self.assertFalse((self.root / "openspec").exists())
+
+    def test_uninstall_keeps_openspec_once_anything_in_it_is_yours(self):
+        for name in ("openspec/config.yaml", "openspec/schemas/sdd/schema.yaml", "openspec/notes.txt"):
+            with self.subTest(name):
+                self.connect()
+                self.write({name: "mine\n"})
+                expected = {k: v for k, v in self.snapshot().items() if k.startswith("openspec/")}
+                self.quietly(kit.uninstall, [self.root], False)
+                self.assertEqual(self.snapshot(), expected)
+                shutil.rmtree(self.root / "openspec")
+
+    def test_init_refuses_an_openspec_it_did_not_create(self):
+        for files in (
+            {"openspec/config.yaml": "schema: mine\n"},
+            {"openspec/config.yaml": "schema: sdd\n", "openspec/schemas/sdd/schema.yaml": "name: sdd\n"},
+            {"openspec/specs/a/spec.md": "x\n"},
+        ):
+            with self.subTest(sorted(files)):
+                self.write(files)
+                before = self.snapshot()
+                with self.assertRaises(kit.KitError):
+                    kit.install([self.root], ["claude-code"], False)
+                self.assertEqual(self.snapshot(), before)
+                shutil.rmtree(self.root / "openspec")
 
 
 class Trace(unittest.TestCase):

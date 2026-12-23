@@ -279,6 +279,8 @@ class Seams(unittest.TestCase):
         skill.write_text(original + "mine\n")
         self.assertIn("sdd-plan: đã bị sửa tay", kit("doctor", repo).stdout)
         self.assertEqual(kit("init", repo, "--global").returncode, 2)
+        self.assertEqual(kit("uninstall", "--global").returncode, 1)
+        self.assertTrue(skill.read_text().endswith("mine\n"))
         skill.write_text(original)
         self.assertEqual(kit("uninstall", repo, "--global").returncode, 0)
         self.assertEqual(list(home.glob(".*/skills/*")) + list(home.glob(".gemini/config/skills/*")), [])
