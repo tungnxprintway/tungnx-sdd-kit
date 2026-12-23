@@ -17,22 +17,42 @@ Cần Python 3.11+, git, Node 22+; thêm `uv` nếu dùng BMAD.
 
 ```bash
 git clone git@github.com:tungnxprintway/tungnx-sdd-kit.git ~/tungnx-sdd-kit
-~/tungnx-sdd-kit/bin/sdd-kit setup                  # mỗi máy một lần
-sdd-kit init ~/du-an                                # cài vào repo code
-sdd-kit planning ~/ke-hoach --repo ~/du-an          # thư mục BMAD, khi có việc lớn
+~/tungnx-sdd-kit/install
 ```
 
-Sau `init`, commit `skills-lock.json`, `openspec/`, `AGENTS.md`, `CLAUDE.md` và `.gitignore`. Thư mục skill không commit; máy khác chạy `sdd-kit restore .` để cài lại đúng bản.
+Chỉ một lệnh đó. Nó hỏi lần lượt:
+
+1. **Việc:** cài hoặc cập nhật, kiểm tra, gỡ.
+2. **Agent:** agent có trên máy được đánh dấu sẵn.
+3. **Phạm vi:** theo project, hoặc global.
+4. **Repo:** chọn trong danh sách repo tìm thấy ở thư mục nhà, hoặc nhập đường dẫn.
+5. **BMAD:** có tạo thư mục kế hoạch không, và đặt ở đâu.
+6. **Tóm tắt và xác nhận.** Trước bước này chưa có gì bị thay đổi.
+
+Sau đó nó tự cài lệnh `openspec`, cài skill, tạo `openspec/`, thêm luật vào `AGENTS.md` rồi kiểm tra lại. Cuối cùng nó in ra lệnh tương đương để chạy lại mà không cần hỏi.
+
+| | Theo project (khuyên dùng) | Global |
+|---|---|---|
+| Skill nằm ở | Từng repo | Thư mục nhà, mọi project đều thấy |
+| Phiên bản | Mỗi repo tự ghim, máy khác cài lại đúng bản | Một bản chung cho cả máy |
+| Repo vẫn cần | `openspec/`, `AGENTS.md` | `openspec/`, `AGENTS.md` |
+
+Cài xong, commit `skills-lock.json` (nếu cài theo project), `openspec/`, `AGENTS.md`, `CLAUDE.md` và `.gitignore`. Thư mục skill không commit.
+
+Kit dừng lại, không ghi đè, khi gặp skill trùng tên từ nguồn khác hoặc skill bạn đã sửa tay.
+
+### Lệnh không cần hỏi
+
+Sau lần cài đầu, gõ `sdd-kit` ở đâu cũng được. Không kèm gì thì mở lại menu.
 
 | Lệnh | Việc |
 |---|---|
-| `init` | Cài, hoặc cập nhật repo lên bản hiện tại của kit |
-| `restore` | Cài lại theo lockfile sau khi clone |
-| `doctor` | So repo với kit, báo chỗ lệch |
-| `uninstall` | Gỡ skill và luật; giữ spec và change của bạn |
-| `upstream check` / `bump` | Xem / lấy bản mới của 4 bộ |
-
-`init` dừng lại, không ghi đè, khi gặp skill trùng tên từ nguồn khác hoặc skill bạn đã tự sửa.
+| `sdd-kit init [repo...] [--global] [--agent <id>]` | Cài hoặc cập nhật |
+| `sdd-kit restore [repo]` | Cài lại theo lockfile sau khi clone |
+| `sdd-kit doctor [repo...]` | So repo với kit |
+| `sdd-kit uninstall [repo...] [--global]` | Gỡ skill và luật; giữ spec và change của bạn |
+| `sdd-kit planning <thư mục> --repo <repo>` | Tạo hoặc cập nhật thư mục BMAD |
+| `sdd-kit upstream check` / `bump` | Xem / lấy bản mới của 4 bộ |
 
 ## Tình huống → bắt đầu từ đâu
 
@@ -63,14 +83,14 @@ Không chắc thì gọi `sdd-start`, nó tự chọn luồng.
 
 ## Agent
 
-Skill nằm ở `.agents/skills`, và được link sang `.claude/skills` cho Claude Code.
+Skill nằm ở `.agents/skills`. Agent nào không đọc thư mục đó thì được link tới.
 
-| Agent | Cần làm thêm |
+| Agent | Ghi chú |
 |---|---|
-| Claude Code, omp, Antigravity | Không |
-| Codex, OpenCode | Không; hai agent này đọc `.agents/skills`, nhưng chưa thử trên máy thật |
-| Hermes | Thêm đường dẫn repo vào `skills.trusted_project_dirs` trong `~/.hermes/config.yaml` |
-| Agent khác | `sdd-kit init . --agent <id>`, với id của [skills CLI](https://github.com/vercel-labs/skills) |
+| Claude Code, omp, Antigravity | Đã thử, thấy đủ skill |
+| Hermes | Khi cài theo project, kit tự chạy `hermes skills trust` cho repo |
+| Codex, OpenCode, Cursor, Gemini CLI, Copilot | Có trong menu, chưa thử trên máy thật |
+| Agent khác | Chọn "Agent khác…" rồi nhập id của [skills CLI](https://github.com/vercel-labs/skills) |
 
 ## Khi upstream ra bản mới
 

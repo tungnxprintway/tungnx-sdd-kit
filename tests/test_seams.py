@@ -6,15 +6,44 @@ version broke a bridge: fix the overlay or the skill, or stay on the old pin.
 
 import json
 import os
+import pty
+import select
 import shutil
 import subprocess
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
 KIT = Path(__file__).resolve().parent.parent
 VERSIONS = json.loads((KIT / "versions.json").read_text())
 OPENSPEC = f"@fission-ai/openspec@{VERSIONS['sources']['openspec']['tag'].removeprefix('v')}"
+
+
+
+def drive(command, cwd, env, keys):
+    """Run a command in a terminal and send one answer each time it waits for input."""
+    pid, fd = pty.fork()
+    if pid == 0:
+        os.chdir(cwd)
+        os.execve(str(command[0]), [str(c) for c in command], env)
+    output, seen, deadline = b"", 0, time.time() + 240
+    while time.time() < deadline:
+        if select.select([fd], [], [], 0.2)[0]:
+            try:
+                chunk = os.read(fd, 65536)
+            except OSError:
+                break
+            if not chunk:
+                break
+            output += chunk
+        elif keys and output.count("◆".encode()) > seen:
+            seen = output.count("◆".encode())
+            for key in keys.pop(0):
+                os.write(fd, key.encode())
+                time.sleep(0.05)
+    return output.decode(), os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1])
+
 
 PROPOSAL = """# Proposal
 
@@ -169,20 +198,19 @@ class Seams(unittest.TestCase):
         self.assertRegex((self.skills / "finishing-a-development-branch/SKILL.md").read_text(), r"(?i)pull request")
 
     def test_doctor_restore_and_local_edits(self):
-        self.assertIn("matches the kit", self.kit("doctor", self.repo).stdout)
+        self.assertIn("khớp với kit", self.kit("doctor", self.repo).stdout)
         lock = (self.repo / "skills-lock.json").read_bytes()
         shutil.rmtree(self.repo / ".agents/skills")
         shutil.rmtree(self.repo / ".claude/skills")
-        self.assertIn("missing; run restore", self.kit("doctor", self.repo, ok=False).stdout)
+        self.assertIn("thiếu; chạy restore", self.kit("doctor", self.repo, ok=False).stdout)
         self.kit("restore", self.repo)
         self.assertEqual((self.repo / "skills-lock.json").read_bytes(), lock)
 
         skill = self.skills / "writing-plans/SKILL.md"
         original = skill.read_text()
         skill.write_text(original + "\nmine\n")
-        self.assertIn("writing-plans: edited locally", self.kit("doctor", self.repo, ok=False).stdout)
-        refused = self.kit("init", self.repo, ok=False)
-        self.assertEqual(refused.returncode, 2)
+        self.assertIn("writing-plans: đã bị sửa tay", self.kit("doctor", self.repo, ok=False).stdout)
+        self.assertEqual(self.kit("init", self.repo, ok=False).returncode, 1)
         self.assertTrue(skill.read_text().endswith("mine\n"))
         skill.write_text(original)
 
@@ -202,8 +230,67 @@ class Seams(unittest.TestCase):
         mine = repo / ".claude/skills/writing-plans/SKILL.md"
         mine.parent.mkdir(parents=True)
         mine.write_text("mine")
-        self.assertEqual(self.kit("init", repo, ok=False).returncode, 2)
+        self.assertEqual(self.kit("init", repo, ok=False).returncode, 1)
         self.assertEqual(mine.read_text(), "mine")
+
+    def test_guided_install_asks_and_does_everything(self):
+        home = self.tmp / "guided-home"
+        (home / "code").mkdir(parents=True)
+        self.sh(home / "code", "git", "init", "-q", "-b", "main")
+        bin_dir = home / "bin"
+        bin_dir.mkdir()
+        shutil.copy(self.tmp / "home/bin/openspec", bin_dir)
+        for name in ("git", "node", "npx", "npm", "python3", "env", "sh", "bash", "uv"):
+            if found := shutil.which(name):
+                (bin_dir / name).symlink_to(found)
+        (bin_dir / "claude").symlink_to("/bin/true")
+        env = self.env | {"HOME": str(home), "PATH": f"{bin_dir}:/usr/bin:/bin", "TERM": "xterm"}
+        # action, agents (Claude Code detected), scope, repo `code`, no BMAD, confirm
+        output, code = drive([KIT / "install"], home, env, ["\r", "\r", "\r", " \r", "\r", "\r"])
+        self.assertEqual(code, 0, output)
+        self.assertTrue((home / "code/.claude/skills/sdd-start/SKILL.md").is_file())
+        self.assertTrue((home / "code/openspec/config.yaml").is_file())
+        self.assertEqual((home / ".local/bin/sdd-kit").resolve(), KIT / "bin/sdd-kit")
+        self.assertRegex(output, r"sdd-kit init \S*/code --agent claude-code")
+
+    def test_global_install_connects_a_repo_and_uninstalls(self):
+        home = self.tmp / "global-home"
+        repo = home / "code"
+        repo.mkdir(parents=True)
+        self.sh(repo, "git", "init", "-q", "-b", "main")
+        env = self.env | {"HOME": str(home)}
+
+        def kit(*args):
+            return subprocess.run([str(KIT / "bin/sdd-kit"), *map(str, args)], env=env, text=True, capture_output=True)
+
+        agents = ["--agent", "claude-code", "--agent", "antigravity"]
+        done = kit("init", repo, "--global", *agents)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertFalse((repo / ".agents").exists())
+        for folder in (".agents/skills", ".claude/skills", ".gemini/config/skills"):
+            self.assertTrue((home / folder / "sdd-plan/SKILL.md").is_file(), folder)
+        self.assertTrue((repo / "openspec/schemas/sdd/schema.yaml").is_file())
+        skill = home / ".agents/skills/writing-plans/SKILL.md"
+        original = skill.read_text()
+        skill.write_text(original + "mine\n")
+        self.assertIn("writing-plans: đã bị sửa tay", kit("doctor", repo).stdout)
+        self.assertEqual(kit("init", repo, "--global").returncode, 2)
+        skill.write_text(original)
+        self.assertEqual(kit("uninstall", repo, "--global").returncode, 0)
+        self.assertEqual(list(home.glob(".*/skills/*")) + list(home.glob(".gemini/config/skills/*")), [])
+        self.assertFalse((repo / "openspec").exists())
+
+    def test_global_install_does_not_replace_a_nested_hermes_skill(self):
+        home = self.tmp / "hermes-home"
+        mine = home / ".hermes/skills/dev/writing-plans/SKILL.md"
+        mine.parent.mkdir(parents=True)
+        mine.write_text("mine")
+        done = subprocess.run(
+            [str(KIT / "bin/sdd-kit"), "init", "--global"], env=self.env | {"HOME": str(home)}, cwd=home, capture_output=True
+        )
+        self.assertEqual(done.returncode, 2)
+        self.assertEqual(mine.read_text(), "mine")
+        self.assertFalse((home / ".agents").exists())
 
     def test_planning_folder_has_the_document_templates(self):
         folder = self.tmp / "planning"

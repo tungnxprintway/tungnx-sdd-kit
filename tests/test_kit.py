@@ -1,6 +1,7 @@
 """Offline tests: managed text blocks and the source id trace."""
 
 import importlib.util
+import sys
 import tempfile
 import unittest
 from importlib.machinery import SourceFileLoader
@@ -16,6 +17,7 @@ def load(name: str, path: Path):
     return module
 
 
+sys.path.insert(0, str(KIT / "bin"))
 kit = load("sdd_kit", KIT / "bin/sdd-kit")
 trace = load("trace", KIT / "skills/sdd-plan/scripts/trace.py")
 
