@@ -25,7 +25,7 @@ def interactive() -> bool:
 
 def _read_key(fd: int) -> str:
     byte = os.read(fd, 1)
-    if byte == b"\x1b" and io_select.select([fd], [], [], 0.05)[0]:
+    if byte == b"\x1b" and io_select.select([fd], [], [], 0.2)[0]:
         return {b"[A": "up", b"OA": "up", b"[B": "down", b"OB": "down"}.get(os.read(fd, 2), "")
     if byte in (b"", b"\x04"):
         raise EOFError

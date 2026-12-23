@@ -7,8 +7,10 @@ version broke a bridge: fix the overlay or the skill, or stay on the old pin.
 import json
 import os
 import pty
+import re
 import select
 import shutil
+import signal
 import subprocess
 import tempfile
 import time
@@ -21,13 +23,13 @@ OPENSPEC = f"@fission-ai/openspec@{VERSIONS['sources']['openspec']['tag'].remove
 
 
 
-def drive(command, cwd, env, keys):
+def drive(command, cwd, env, keys, limit=240):
     """Run a command in a terminal and send one answer each time it waits for input."""
     pid, fd = pty.fork()
     if pid == 0:
         os.chdir(cwd)
         os.execve(str(command[0]), [str(c) for c in command], env)
-    output, seen, deadline = b"", 0, time.time() + 240
+    output, seen, deadline = b"", 0, time.time() + limit
     while time.time() < deadline:
         if select.select([fd], [], [], 0.2)[0]:
             try:
@@ -39,9 +41,11 @@ def drive(command, cwd, env, keys):
             output += chunk
         elif keys and output.count("◆".encode()) > seen:
             seen = output.count("◆".encode())
-            for key in keys.pop(0):
+            for key in re.findall(r"\x1b\[.|.", keys.pop(0), re.S):
                 os.write(fd, key.encode())
                 time.sleep(0.05)
+    else:
+        os.kill(pid, signal.SIGKILL)
     return output.decode(), os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1])
 
 
@@ -270,10 +274,10 @@ class Seams(unittest.TestCase):
         for folder in (".agents/skills", ".claude/skills", ".gemini/config/skills"):
             self.assertTrue((home / folder / "sdd-plan/SKILL.md").is_file(), folder)
         self.assertTrue((repo / "openspec/schemas/sdd/schema.yaml").is_file())
-        skill = home / ".agents/skills/writing-plans/SKILL.md"
+        skill = home / ".agents/skills/sdd-plan/SKILL.md"
         original = skill.read_text()
         skill.write_text(original + "mine\n")
-        self.assertIn("writing-plans: đã bị sửa tay", kit("doctor", repo).stdout)
+        self.assertIn("sdd-plan: đã bị sửa tay", kit("doctor", repo).stdout)
         self.assertEqual(kit("init", repo, "--global").returncode, 2)
         skill.write_text(original)
         self.assertEqual(kit("uninstall", repo, "--global").returncode, 0)

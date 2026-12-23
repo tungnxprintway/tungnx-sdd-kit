@@ -6,6 +6,7 @@ Needs Python 3.11+, git and Node 22+. The BMAD planning folder also needs uv.
 """
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -14,6 +15,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -74,8 +76,11 @@ def run(cmd: list[str], cwd: Path, check: bool = True) -> subprocess.CompletedPr
         cmd, cwd=cwd, env=os.environ | QUIET_ENV, text=True, capture_output=True, stdin=subprocess.DEVNULL
     )
     if check and done.returncode:
-        tail = "\n".join((done.stdout + done.stderr).strip().splitlines()[-15:])
-        raise KitError(f"{' '.join(cmd[:6])} failed ({done.returncode}):\n{tail}")
+        lines = [line.strip("│■●└◇ \t") for line in (done.stdout + done.stderr).splitlines()]
+        lines = [line for line in lines if line and not line.startswith("npm notice")]
+        causes = [line for line in lines if re.search(r"\[SKILLS_|\berror\b|\bfatal\b", line, re.I)]
+        detail = "\n    ".join((causes or lines)[-4:])
+        raise KitError(f"lệnh hỏng ({done.returncode}): {' '.join(cmd[:5])}\n    {detail}")
     return done
 
 
@@ -175,21 +180,20 @@ def edited_skills(place: Place, versions: dict, names: set[str]) -> list[str]:
     if not place.is_global:
         report = run(skills_cli(versions, "check", *sorted(names)), place.root, check=False).stdout
         return re.findall(r"(\S+) has local changes", report)
-    # The CLI does not check global skills, but their lock holds the git tree id of each folder
-    # that came from git. Skills installed from a local path carry another hash: not checked.
-    edited = []
-    with tempfile.TemporaryDirectory() as tmp:
-        run(["git", "init", "-q", tmp], place.root)
-        for name in sorted(names):
-            expected = lock[name].get("skillFolderHash", "")
-            if not re.fullmatch(r"[0-9a-f]{40}", expected):
-                continue
-            git = ["git", f"--git-dir={tmp}/.git", f"--work-tree={place.root / '.agents/skills' / name}"]
-            run([*git, "read-tree", "--empty"], place.root)
-            run([*git, "add", "-A", "-f", "."], place.root / ".agents/skills" / name)
-            if run([*git, "write-tree"], place.root).stdout.strip() != expected:
-                edited.append(name)
-    return edited
+    # The CLI does not check global skills, so the kit records their hashes when it installs them.
+    recorded = json.loads(global_hashes().read_text(encoding="utf-8")) if global_hashes().is_file() else {}
+    return [n for n in sorted(names & recorded.keys()) if folder_hash(place.root / ".agents/skills" / n) != recorded[n]]
+
+
+def global_hashes() -> Path:
+    return Path.home() / ".agents/.sdd-kit-hashes.json"
+
+
+def folder_hash(folder: Path) -> str:
+    digest = hashlib.sha256()
+    for path in sorted(p for p in folder.rglob("*") if p.is_file() and "__pycache__" not in p.parts):
+        digest.update(f"{path.relative_to(folder)}\0{path.stat().st_size}\0".encode() + path.read_bytes())
+    return digest.hexdigest()
 
 
 def refuse_conflicts(place: Place, versions: dict, names: set[str]) -> None:
@@ -226,6 +230,10 @@ def add_skills(place: Place, versions: dict, target: str, agents: list[str]) -> 
         picks = [flag for skill in skills for flag in ("--skill", skill)]
         run(skills_cli(versions, "add", source, *picks, *flags, *place.flags, "-y"), place.root)
         print(f"  ✓ {source.split('#')[0]}: {len(skills)} skill")
+    if place.is_global:
+        names = [skill for _, skills in sources for skill in skills]
+        hashes = {name: folder_hash(place.root / ".agents/skills" / name) for name in names}
+        global_hashes().write_text(json.dumps(hashes, indent=2) + "\n", encoding="utf-8")
 
 
 def prepare_machine(versions: dict) -> None:
@@ -237,6 +245,8 @@ def prepare_machine(versions: dict) -> None:
         print(f"  ✓ lệnh openspec {version}, đã tắt gửi thống kê")
         if installed_openspec() != version:
             print(f"  • {local}/bin phải đứng trước trong PATH thì agent mới gọi đúng openspec {version}")
+    else:
+        print(f"  ✓ lệnh openspec {version} đã có")
     link = local / "bin/sdd-kit"
     link.parent.mkdir(parents=True, exist_ok=True)
     if link.resolve() != KIT / "bin/sdd-kit" and (link.is_symlink() or not link.exists()):
@@ -276,18 +286,21 @@ def install(repos: list[Path], agents: list[str], is_global: bool) -> int:
     if is_global:
         print("Skill global")
         add_skills(Place(None), versions, "repo", agents)
-    failed = 0
+    done = []
     for root in repos:
         print(root)
         try:
             if not is_global:
                 add_skills(Place(root), versions, "repo", agents)
             connect_repo(root, agents, skills_here=not is_global)
+            done.append(root)
         except KitError as error:
             print(f"  ✗ {error}")
-            failed = 1
     print()
-    return max(failed, *(report(root, versions) for root in repos or [None]))
+    results = [report(root, versions) for root in (done if repos else [None])]
+    if missed := [str(root) for root in repos if root not in done]:
+        print(f"✗ chưa cài xong: {', '.join(missed)}. Sửa lỗi ở trên rồi chạy lại, phần đã cài không bị ảnh hưởng.")
+    return 1 if missed or any(results) else 0
 
 
 def cmd_init(args: argparse.Namespace) -> int:
@@ -314,7 +327,9 @@ def uninstall(repos: list[Path], is_global: bool) -> int:
         if names:
             run(skills_cli(versions, "remove", *names, *place.flags, "-y"), place.root)
         print(f"  ✓ đã gỡ {len(names)} skill")
-        if not place.is_global:
+        if place.is_global:
+            global_hashes().unlink(missing_ok=True)
+        else:
             disconnect_repo(place.root)
     return 0
 
@@ -564,10 +579,16 @@ def cmd_doctor(args: argparse.Namespace) -> int:
 
 def latest_tag(repo: str) -> str:
     request = urllib.request.Request(f"https://api.github.com/repos/{repo}/releases/latest")
-    if token := os.environ.get("GITHUB_TOKEN"):
+    token = os.environ.get("GITHUB_TOKEN")
+    if not token and shutil.which("gh"):
+        token = run(["gh", "auth", "token"], KIT, check=False).stdout.strip()
+    if token:
         request.add_header("Authorization", f"Bearer {token}")
-    with urllib.request.urlopen(request, timeout=30) as response:
-        return json.load(response)["tag_name"]
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response:
+            return json.load(response)["tag_name"]
+    except urllib.error.URLError as error:
+        raise KitError(f"không hỏi được bản mới của {repo}: {error}. Thử `gh auth login`") from error
 
 
 def skill_paths(clone: Path, commit: str) -> dict[str, str]:
