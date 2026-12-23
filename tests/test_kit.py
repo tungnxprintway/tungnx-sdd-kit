@@ -4,6 +4,7 @@ import contextlib
 import importlib.util
 import io
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -11,6 +12,7 @@ import tempfile
 import unittest
 from importlib.machinery import SourceFileLoader
 from pathlib import Path
+from unittest import mock
 
 KIT = Path(__file__).resolve().parent.parent
 
@@ -66,8 +68,13 @@ class Ownership(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name)
-        subprocess.run(["git", "init", "-q", tmp.name], check=True)
+        self.root = Path(tmp.name) / "repo"
+        self.root.mkdir()
+        subprocess.run(["git", "init", "-q", str(self.root)], check=True)
+        # A regression in these tests must never install anything on the real machine.
+        home = mock.patch.dict(os.environ, HOME=tmp.name)
+        home.start()
+        self.addCleanup(home.stop)
 
     def write(self, files):
         for name, text in files.items():
