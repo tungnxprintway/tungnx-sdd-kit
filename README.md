@@ -1,114 +1,413 @@
 # tungnx-sdd-kit
 
-Một luồng làm việc theo spec, ghép từ 4 bộ và ghim phiên bản cho mọi repo:
+Bộ kit giúp agent (Claude Code, omp, Hermes, Antigravity...) làm việc có quy trình: **hiểu yêu cầu → viết kế hoạch → chờ bạn duyệt → code và test → mở PR**, thay vì lao vào code ngay.
 
-| Tầng | Bộ | Dùng để |
-|---|---|---|
-| Ý định, kiến trúc | [BMAD](https://github.com/bmad-code-org/BMAD-METHOD) | PRD và kiến trúc cho việc lớn |
-| Hợp đồng thay đổi | [OpenSpec](https://github.com/Fission-AI/OpenSpec) | Đề xuất, spec, lưu hành vi hiện tại |
-| Thực thi | [Superpowers](https://github.com/obra/superpowers) | Kế hoạch, TDD, debug, review, PR |
-| Bài học | [Compound Engineering](https://github.com/EveryInc/compound-engineering-plugin) | Ghi lại điều từng hiểu sai |
+**Mục lục**
 
-Kit không chứa code của 4 bộ. Nó giữ phiên bản (`versions.json`), 3 skill cầu nối, schema OpenSpec và luật chung cho `AGENTS.md`.
+1. [Cài đặt](#1-cài-đặt)
+2. [Hiểu trong 1 phút](#2-hiểu-trong-1-phút)
+3. [Cách gọi skill bằng `/`](#3-cách-gọi-skill-bằng-)
+4. [Workflow A: Thêm hoặc đổi tính năng](#4-workflow-a-thêm-hoặc-đổi-tính-năng) (dùng nhiều nhất)
+5. [Workflow B: Sửa bug](#5-workflow-b-sửa-bug)
+6. [Workflow C: Việc nhỏ, không đổi hành vi](#6-workflow-c-việc-nhỏ-không-đổi-hành-vi)
+7. [Workflow D: Việc lớn hoặc còn mơ hồ](#7-workflow-d-việc-lớn-hoặc-còn-mơ-hồ)
+8. [Tình huống hay gặp giữa chừng](#8-tình-huống-hay-gặp-giữa-chừng)
+9. [Tra cứu: tất cả skill](#9-tra-cứu-tất-cả-skill)
+10. [Tra cứu: lệnh trên terminal](#10-tra-cứu-lệnh-trên-terminal)
+11. [Bảo trì kit](#11-bảo-trì-kit)
 
-## Cài đặt
+---
 
-Cần Python 3.11+, git, Node 22+; thêm `uv` nếu dùng BMAD.
+## 1. Cài đặt
+
+Cần có sẵn Python 3.11+, git, Node 22+. Nếu dùng BMAD thì cần thêm `uv`.
 
 ```bash
 git clone git@github.com:tungnxprintway/tungnx-sdd-kit.git ~/tungnx-sdd-kit
 ~/tungnx-sdd-kit/install
 ```
 
-Chỉ một lệnh đó. Nó hỏi lần lượt:
+Menu sẽ hỏi lần lượt. Không chắc thì cứ Enter theo gợi ý:
 
-1. **Việc:** cài hoặc cập nhật, kiểm tra, gỡ.
-2. **Agent:** agent có trên máy được đánh dấu sẵn.
-3. **Phạm vi:** theo project, hoặc global.
-4. **Repo:** chọn trong danh sách repo tìm thấy ở thư mục nhà, hoặc nhập đường dẫn.
-5. **BMAD:** có tạo thư mục kế hoạch không, và đặt ở đâu.
-6. **Tóm tắt và xác nhận.** Trước bước này chưa có gì bị thay đổi.
+| Câu hỏi | Nên chọn |
+|---|---|
+| Bạn muốn làm gì? | Cài hoặc cập nhật |
+| Cài cho những agent nào? | Agent có trên máy đã được đánh dấu sẵn |
+| Phạm vi? | **Theo project**: mỗi repo giữ phiên bản riêng, không ảnh hưởng nhau |
+| Cài vào repo nào? | Bấm Space để chọn, chọn nhiều repo được |
+| Tạo thư mục kế hoạch BMAD? | **Không**, khi nào có việc lớn hãy thêm |
+| Cài đặt? | Xem lại tóm tắt rồi chọn Có. Trước bước này chưa có gì thay đổi |
 
-Sau đó nó tự cài lệnh `openspec`, cài skill, tạo `openspec/`, thêm luật vào `AGENTS.md` rồi kiểm tra lại. Cuối cùng nó in ra lệnh tương đương để chạy lại mà không cần hỏi.
+Cài xong:
 
-| | Theo project (khuyên dùng) | Global |
+1. Commit các file mới trong repo: `skills-lock.json`, `openspec/`, `AGENTS.md`, `CLAUDE.md`, `.gitignore`.
+2. **Mở phiên agent mới.** Phiên đang mở có thể chưa thấy skill.
+
+---
+
+## 2. Hiểu trong 1 phút
+
+Có hai nơi để gõ, đừng nhầm:
+
+| Nơi | Gõ gì | Khi nào |
 |---|---|---|
-| Skill nằm ở | Từng repo | Thư mục nhà, mọi project đều thấy |
-| Phiên bản | Mỗi repo tự ghim, máy khác cài lại đúng bản | Một bản chung cho cả máy |
-| Repo vẫn cần | `openspec/`, `AGENTS.md` | `openspec/`, `AGENTS.md` |
+| **Terminal** | `sdd-kit` | Cài, cập nhật, gỡ. Rất ít khi dùng |
+| **Khung chat với agent** | `/sdd-start`, `/sdd-plan`... | Hằng ngày |
 
-Cài xong, commit `skills-lock.json` (nếu cài theo project), `openspec/`, `AGENTS.md`, `CLAUDE.md` và `.gitignore`. Thư mục skill không commit.
+Với mỗi việc, bạn chỉ làm 3 thứ:
 
-Kit không ghi đè và không xóa thứ nó không tạo ra: skill trùng tên từ nguồn khác, skill đã sửa tay, `openspec/` có sẵn. Lệnh gỡ bỏ qua repo chưa cài kit, và giữ nguyên `openspec/` nếu trong đó có bất kỳ file nào của bạn.
+```mermaid
+flowchart LR
+  A["Bạn: nói yêu cầu"] --> B["Agent: viết kế hoạch"]
+  B --> C["Bạn: duyệt"]
+  C --> D["Agent: code, test, mở PR"]
+  D --> E["Bạn: merge PR"]
+```
 
-### Lệnh không cần hỏi
+**Nếu chỉ nhớ một lệnh, hãy nhớ `/sdd-start`.** Nói việc cần làm, nó tự chọn workflow A, B, C hay D cho bạn.
 
-Sau lần cài đầu, gõ `sdd-kit` ở đâu cũng được. Không kèm gì thì mở lại menu.
+```text
+/sdd-start thêm bộ lọc theo tháng vào trang báo cáo
+```
+
+Bốn chữ sẽ gặp thường xuyên:
+
+| Chữ | Nghĩa |
+|---|---|
+| **Change** | Một thay đổi đang làm. Là một thư mục trong `openspec/changes/` |
+| **Spec** | Mô tả hệ thống phải hoạt động thế nào. Nằm trong `openspec/specs/` |
+| **Tasks** | Danh sách việc phải làm của một change, có ô tick |
+| **Archive** | Đóng change đã xong, và cập nhật spec theo nó |
+
+---
+
+## 3. Cách gọi skill bằng `/`
+
+| Agent | Gõ | Ví dụ |
+|---|---|---|
+| Claude Code, Antigravity, Hermes | `/tên-skill` | `/sdd-start thêm bộ lọc theo tháng` |
+| **omp** | `/skill:tên-skill` | `/skill:sdd-start thêm bộ lọc theo tháng` |
+| Codex | `$tên-skill` | `$sdd-start thêm bộ lọc theo tháng` |
+
+> **Dùng omp thì chú ý:** gõ `/sdd-start` sẽ không nạp skill. Phải là `/skill:sdd-start`.
+
+Các ví dụ bên dưới viết theo kiểu `/tên-skill`. Phần chữ sau tên skill là yêu cầu của bạn, viết tiếng Việt bình thường.
+
+---
+
+## 4. Workflow A: Thêm hoặc đổi tính năng
+
+**Dùng khi:** kết quả người dùng nhìn thấy sẽ khác đi. Ví dụ thêm bộ lọc, đổi cách tính một chỉ số, thêm cột, đổi API, đổi lịch chạy.
+
+### Tóm tắt
+
+| Bước | Ai làm | Gõ gì |
+|---|---|---|
+| 1. Nói yêu cầu | Bạn | `/sdd-plan <yêu cầu>` |
+| 2. Viết kế hoạch | Agent | |
+| 3. Đọc và duyệt | **Bạn** | `duyệt` |
+| 4. Code, test, review | Agent | (nếu nó dừng: `/executing-plans`) |
+| 5. Mở PR | Agent | (nếu nó dừng: `/sdd-finish`) |
+| 6. Merge | **Bạn** | Trên GitHub |
+
+### Bước 1: Nói yêu cầu
+
+```text
+/sdd-plan thêm bộ lọc theo tháng vào trang báo cáo.
+Mặc định là tháng hiện tại. Phải giữ lựa chọn khi tải lại trang.
+```
+
+Có sẵn GitHub issue thì chỉ cần:
+
+```text
+/sdd-plan #123
+```
+
+Yêu cầu tốt trả lời được 3 câu: **muốn gì**, **hiểu là xong khi nào**, **không được làm hỏng cái gì**. Thiếu chỗ nào quan trọng, agent sẽ hỏi lại.
+
+### Bước 2: Agent viết kế hoạch
+
+Nó tạo thư mục `openspec/changes/<tên-change>/`, chưa đụng vào code:
+
+| File | Trả lời câu hỏi |
+|---|---|
+| `proposal.md` | Vì sao làm, thay đổi gì? |
+| `specs/.../spec.md` | Làm xong thì hệ thống phải hoạt động thế nào? |
+| `design.md` | Làm bằng cách nào? (chỉ có khi cần) |
+| `tasks.md` | Gồm những việc gì, kiểm tra từng việc ra sao? |
+
+Rồi nó **dừng lại chờ bạn**.
+
+### Bước 3: Bạn duyệt
+
+Đây là bước quan trọng nhất, sửa ở đây rẻ hơn sửa code rất nhiều. Không cần đọc hết, xem 4 điểm:
+
+- [ ] **Đúng ý chưa?** Đọc `spec.md`, nhất là các dòng `WHEN ... THEN ...` (khi... thì...).
+- [ ] **Có thừa không?** Việc nào bạn không yêu cầu thì bảo bỏ.
+- [ ] **Có thiếu không?** Trường hợp dữ liệu trống, sai, trùng, quyền truy cập.
+- [ ] **Kiểm tra được không?** Mỗi task trong `tasks.md` phải có cách kiểm tra.
+
+Chưa ổn thì nói thẳng, agent sửa rồi hỏi lại:
+
+```text
+Bỏ task 3. Thêm trường hợp tháng không có dữ liệu thì hiện "Chưa có dữ liệu".
+```
+
+Ổn thì:
+
+```text
+duyệt
+```
+
+### Bước 4: Agent code
+
+Nó làm lần lượt từng task trên một nhánh riêng: viết test trước, code cho test qua, tick vào `tasks.md`, commit. Hết task thì nó tự review toàn bộ.
+
+Bạn không cần ngồi canh. Nó chỉ dừng khi gặp việc nguy hiểm hoặc kế hoạch sai nặng.
+
+Nếu duyệt rồi mà nó không chạy tiếp:
+
+```text
+/executing-plans làm change <tên-change>
+```
+
+### Bước 5: Agent mở PR
+
+Nó ghi lại bài học (nếu có), archive change, **chạy lại kiểm tra trên bản cuối**, rồi mở PR. Nếu code xong mà chưa thấy PR:
+
+```text
+/sdd-finish
+```
+
+### Bước 6: Bạn merge
+
+Trong PR, xem phần kết quả kiểm tra và phần việc để lại sau. Agent không bao giờ tự merge.
+
+---
+
+## 5. Workflow B: Sửa bug
+
+**Dùng khi:** có thứ đang chạy sai, báo lỗi, test hỏng, số liệu lệch.
+
+### Bước 1: Mô tả lỗi
+
+```text
+/systematic-debugging trang báo cáo hiện doanh thu tháng 11 bằng 0.
+Đúng ra phải khoảng 1,2 tỷ. Bắt đầu sai từ sáng nay, tháng 10 vẫn đúng.
+```
+
+Nên có: **đang thấy gì**, **đúng ra phải thế nào**, **bắt đầu từ khi nào**, và thông báo lỗi nguyên văn nếu có. Đừng đoán nguyên nhân thay agent, trừ khi bạn chắc.
+
+### Bước 2: Agent tìm nguyên nhân gốc
+
+Nó tái hiện lỗi và tìm nguyên nhân **trước khi sửa**. Nếu thấy nó sửa thử hết chỗ này đến chỗ khác, nhắc:
+
+```text
+Dừng lại. Nguyên nhân gốc là gì, bằng chứng đâu?
+```
+
+### Bước 3: Agent sửa
+
+Nó viết một test tái hiện lỗi, rồi sửa cho test qua. Test đó giữ lại để lỗi không quay lại.
+
+Nếu cách sửa làm **đổi hành vi đã ghi trong spec**, nó sẽ chuyển sang `/sdd-plan` và xin bạn duyệt như Workflow A.
+
+### Bước 4: Kết thúc
+
+```text
+/sdd-finish
+```
+
+Nếu nguyên nhân khác với điều mọi người vẫn nghĩ, bài học được lưu vào `docs/solutions/`. Lần sau agent đọc lại trước khi làm.
+
+---
+
+## 6. Workflow C: Việc nhỏ, không đổi hành vi
+
+**Dùng khi:** dọn code, đổi tên, sửa tài liệu, nâng version. Người dùng không thấy gì khác.
+
+Không cần kế hoạch, nói thẳng:
+
+```text
+Tách file report.py thành 2 file, không đổi hành vi.
+```
+
+Xong thì:
+
+```text
+/sdd-finish
+```
+
+**Phân vân giữa A và C?** Hỏi: *"Người dùng hoặc hệ thống khác có thấy khác đi không?"* Có thì A, không thì C.
+
+---
+
+## 7. Workflow D: Việc lớn hoặc còn mơ hồ
+
+**Dùng khi:** chưa rõ nên làm gì, việc gồm nhiều phần lớn, hoặc đụng nhiều repo.
+
+Ý tưởng: bàn cho rõ và chia nhỏ trong một **thư mục kế hoạch riêng**, rồi đưa từng phần về project làm theo Workflow A.
+
+### Bước 1: Tạo thư mục kế hoạch (một lần)
+
+Chạy trong terminal, thay bằng đường dẫn repo của bạn:
+
+```bash
+sdd-kit planning ~/sdd-planning --repo ~/du-an-1 --repo ~/du-an-2
+```
+
+### Bước 2: Mở agent trong thư mục đó và bàn
+
+```bash
+cd ~/sdd-planning
+```
+
+| Thứ tự | Gõ | Kết quả |
+|---|---|---|
+| 1. Còn mơ hồ (bỏ qua nếu đã rõ) | `/bmad-agent-analyst tôi muốn...` | Làm rõ vấn đề và người dùng |
+| 2. Viết yêu cầu | `/bmad-agent-pm viết PRD cho...` | **PRD**: tài liệu yêu cầu, chia thành các phần lớn `E01`, `E02`... |
+| 3. Thiết kế | `/bmad-agent-architect thiết kế kiến trúc cho PRD này` | Tài liệu kiến trúc |
+
+Các skill này hỏi khá nhiều, đó là chủ đích. Mỗi bước nên mở một phiên chat mới.
+
+Xong khi PRD và tài liệu kiến trúc đều ghi `status: final` ở đầu file. Hỏi agent đường dẫn của hai file đó để dùng ở bước sau.
+
+### Bước 3: Về project, làm từng phần
+
+Mở agent trong project, mỗi lần một phần:
+
+```text
+/sdd-plan ~/sdd-planning/<đường-dẫn>/prd.md E01
+```
+
+Từ đây giống hệt Workflow A, bắt đầu từ bước 2. Xong `E01`, merge, rồi mới làm `E02`. Phần nào đụng 2 repo thì làm ở mỗi repo một change.
+
+Agent có script kiểm tra không bỏ sót mã yêu cầu nào trong PRD. Yêu cầu viết bằng lời mà không có mã thì script không thấy, nên lúc duyệt bạn vẫn nên đọc lại PRD.
+
+---
+
+## 8. Tình huống hay gặp giữa chừng
+
+| Tình huống | Làm gì |
+|---|---|
+| Agent lao vào code, không lập kế hoạch | `Dừng lại, dùng /sdd-start` |
+| Đang làm thì **đổi ý** | `/openspec-update-change đổi thành...`, rồi duyệt lại |
+| Hết phiên, **hôm sau làm tiếp** | `/sdd-start làm tiếp change <tên-change>` |
+| Quên tên change | Trong terminal: `openspec list` |
+| **Bỏ hẳn** một change | `Bỏ change <tên-change>, xóa thư mục của nó, đừng archive` |
+| Kế hoạch dài, nhiều task độc lập | `/subagent-driven-development`: mỗi task một agent riêng, kỹ hơn nhưng **tốn hơn nhiều** |
+| Có người góp ý trên PR | `/receiving-code-review xử lý góp ý trên PR #45` |
+| Muốn review thêm lần nữa | `/requesting-code-review` |
+| Agent nói "xong" mà bạn không tin | `/verification-before-completion` |
+| Bài học trong `docs/solutions/` bị trùng, cũ | `/ce-compound refresh` |
+| Gõ `/...` mà không thấy skill | Mở phiên mới. Vẫn không thấy thì chạy `sdd-kit doctor` trong repo |
+
+---
+
+## 9. Tra cứu: tất cả skill
+
+### Bạn sẽ gõ
+
+| Skill | Việc |
+|---|---|
+| `/sdd-start` | Không biết bắt đầu từ đâu: nói việc, nó chọn workflow |
+| `/sdd-plan` | Biến yêu cầu, issue hoặc PRD thành kế hoạch để duyệt |
+| `/executing-plans` | Làm theo kế hoạch đã duyệt |
+| `/systematic-debugging` | Tìm nguyên nhân gốc rồi sửa bug |
+| `/sdd-finish` | Kiểm tra lần cuối và mở PR |
+| `/openspec-update-change` | Sửa kế hoạch khi đổi ý |
+
+### Thỉnh thoảng gõ
+
+| Skill | Việc |
+|---|---|
+| `/subagent-driven-development` | Làm kế hoạch dài bằng nhiều agent |
+| `/requesting-code-review` | Nhờ review |
+| `/receiving-code-review` | Xử lý góp ý review |
+| `/verification-before-completion` | Bắt agent đưa bằng chứng là đã chạy được |
+| `/ce-compound refresh` | Dọn bài học cũ |
+
+### Agent tự gọi, bạn không cần gõ
+
+| Skill | Được gọi khi |
+|---|---|
+| `/openspec-propose`, `/writing-plans` | `/sdd-plan` viết kế hoạch |
+| `/test-driven-development` | Đang code |
+| `/openspec-archive-change`, `/openspec-sync-specs`, `/ce-compound`, `/finishing-a-development-branch` | `/sdd-finish` kết thúc việc |
+
+### Trong thư mục kế hoạch BMAD
+
+| Skill | Việc |
+|---|---|
+| `/bmad` | Hỏi nên bắt đầu từ đâu |
+| `/bmad-agent-analyst` | Làm rõ ý tưởng |
+| `/bmad-agent-pm` | Viết PRD |
+| `/bmad-agent-architect` | Thiết kế kiến trúc |
+| `/bmad-review` | Phản biện tài liệu |
+
+---
+
+## 10. Tra cứu: lệnh trên terminal
+
+Gõ `sdd-kit` không kèm gì sẽ mở lại menu. Các lệnh dưới đây làm thẳng, không hỏi:
 
 | Lệnh | Việc |
 |---|---|
-| `sdd-kit init [repo...] [--global] [--agent <id>]` | Cài hoặc cập nhật |
-| `sdd-kit restore [repo]` | Cài lại theo lockfile sau khi clone |
-| `sdd-kit doctor [repo...]` | So repo với kit |
-| `sdd-kit uninstall [repo...] [--global]` | Gỡ skill và luật; giữ spec và change của bạn |
-| `sdd-kit planning <thư mục> --repo <repo>` | Tạo hoặc cập nhật thư mục BMAD |
-| `sdd-kit upstream check` / `bump` | Xem / lấy bản mới của 4 bộ |
+| `sdd-kit init ~/du-an` | Cài hoặc cập nhật một repo |
+| `sdd-kit doctor ~/du-an` | Kiểm tra repo có khớp với kit không |
+| `sdd-kit restore ~/du-an` | Vừa clone repo về máy khác: cài lại đúng skill đã ghim |
+| `sdd-kit uninstall ~/du-an` | Gỡ. Giữ lại spec và change của bạn |
+| `sdd-kit planning <thư mục> --repo ~/du-an` | Tạo thư mục kế hoạch BMAD |
 
-## Tình huống → bắt đầu từ đâu
+Thêm `--agent <id>` để cài cho agent khác, `--global` để dùng chung cho cả máy. Id lấy từ [skills CLI](https://github.com/vercel-labs/skills).
 
-Không chắc thì gọi `sdd-start`, nó tự chọn luồng.
+**Kit không ghi đè và không xóa thứ nó không tạo ra**: skill trùng tên từ nguồn khác, skill bạn sửa tay, `openspec/` có sẵn.
 
-| Tình huống | Gọi |
-|---|---|
-| Ý tưởng còn mơ hồ | Thư mục kế hoạch: `bmad-agent-analyst` |
-| Việc lớn, nhiều phần, hoặc đụng nhiều repo | Thư mục kế hoạch: `bmad-agent-pm` → `bmad-agent-architect` |
-| Có PRD rồi, muốn làm epic E01 | Repo code: `sdd-plan <đường dẫn PRD> E01` |
-| Thêm hoặc đổi hành vi, yêu cầu đã rõ | `sdd-plan <mô tả>` |
-| Có sẵn GitHub issue | `sdd-plan #123` |
-| Change đã duyệt, bắt đầu code | `executing-plans` |
-| Plan dài, các task độc lập | `subagent-driven-development` (tốn hơn nhiều) |
-| Bug, test hỏng | `systematic-debugging` |
-| Refactor, docs, nâng version | Làm luôn, rồi `sdd-finish` |
-| Yêu cầu đổi khi đang làm | `openspec-update-change` |
-| Code xong, đã review | `sdd-finish` |
-| Bài học cũ bị trùng hoặc lỗi thời | `ce-compound refresh` |
-
-## Cầu nối
-
-| Từ → sang | Cách nối | Kiểm tra bằng |
-|---|---|---|
-| BMAD → OpenSpec | `sdd-plan` chuyển từng mã (`CAP-1`, `FR-3`, `INV-2`, `AD-4`) vào spec, design hoặc plan | `trace.py`: mã của epic bị bỏ sót, hoặc PRD chưa `final`, là báo lỗi. Yêu cầu không có mã thì phải tự đọc lại |
-| OpenSpec → Superpowers | Schema `sdd` cho `writing-plans` viết thẳng `tasks.md` | Cả hai công cụ cùng đọc được một file |
-| Superpowers → Compound → OpenSpec | `sdd-finish`: bài học → archive → kiểm tra lại → PR | `openspec validate --all --strict` và kiểm tra của repo |
-
-## Agent
-
-Skill nằm ở `.agents/skills`. Agent nào không đọc thư mục đó thì được link tới.
-
-| Agent | Ghi chú |
+| Agent | Tình trạng |
 |---|---|
 | Claude Code, omp, Antigravity | Đã thử, thấy đủ skill |
-| Hermes | Khi cài theo project, kit tự chạy `hermes skills trust` cho repo |
+| Hermes | Bộ nạp skill thấy đủ. Cài theo project thì kit tự chạy `hermes skills trust` |
 | Codex, OpenCode, Cursor, Gemini CLI, Copilot | Có trong menu, chưa thử trên máy thật |
-| Agent khác | Chọn "Agent khác…" rồi nhập id của [skills CLI](https://github.com/vercel-labs/skills) |
 
-## Khi upstream ra bản mới
+---
 
-Mỗi thứ Hai, GitHub Actions thử nâng cả 4 bộ, chạy test cầu nối, rồi mở hoặc cập nhật một issue ghi thay đổi và kết quả. Nó không tự nâng. Muốn nâng:
+## 11. Bảo trì kit
+
+Phần này chỉ cần khi muốn nâng phiên bản hoặc sửa chính bộ kit.
+
+### Kit ghép từ đâu
+
+| Bộ | Lo phần |
+|---|---|
+| [BMAD](https://github.com/bmad-code-org/BMAD-METHOD) | PRD và kiến trúc cho việc lớn |
+| [OpenSpec](https://github.com/Fission-AI/OpenSpec) | Change và spec |
+| [Superpowers](https://github.com/obra/superpowers) | Lập kế hoạch, code, test, debug, review |
+| [Compound Engineering](https://github.com/EveryInc/compound-engineering-plugin) | Bài học |
+
+Kit không chứa code của 4 bộ. Nó ghim phiên bản trong `versions.json`, và thêm 3 skill nối chúng lại: `sdd-start`, `sdd-plan`, `sdd-finish`.
+
+### Khi 4 bộ ra bản mới
+
+Mỗi thứ Hai, GitHub Actions thử bản mới, chạy test rồi mở một issue báo kết quả. Nó không tự nâng. Muốn nâng:
 
 ```bash
-sdd-kit upstream check                 # skill nào đổi, đổi bao nhiêu
-sdd-kit upstream bump superpowers      # nâng một bộ, sinh lại schema
-python3 -m unittest discover tests     # cầu nối còn chạy không
-git diff && git commit -am "chore: bump superpowers" && git push
-sdd-kit init ~/du-an                   # rồi mới cập nhật từng repo
+cd ~/tungnx-sdd-kit
+sdd-kit upstream check                 # có gì mới
+sdd-kit upstream bump superpowers      # nâng một bộ
+python3 -m unittest discover tests     # các chỗ nối còn chạy không
+git commit -am "chore: bump superpowers" && git push
+sdd-kit init ~/du-an                   # cập nhật từng repo
 ```
 
-Test hỏng nghĩa là bản mới làm gãy cầu nối: sửa `overlay/` hoặc `skills/`, hoặc ở lại bản cũ. Test không đánh giá được skill mới có hay hơn không, nên hãy đọc link so sánh trước khi nâng.
+Test hỏng nghĩa là bản mới làm gãy chỗ nối: sửa `overlay/` hoặc `skills/`, hoặc ở lại bản cũ.
 
-## Sửa kit
+### Sửa ở đâu
 
-- Luật chung cho repo: `templates/agents-repo.md`
-- Định dạng plan: `overlay/`, rồi chạy `sdd-kit upstream bump` để sinh lại `openspec-schema/`. Không sửa tay thư mục này.
-- Thêm hoặc bỏ skill: danh sách `skills` trong `versions.json`
-- Luật riêng của một repo để ở repo đó, ngoài khối `sdd-kit`. Không đưa nội dung nội bộ hay PRD vào kit.
+| Muốn sửa | File |
+|---|---|
+| Luật chung cho các repo | `templates/agents-repo.md` |
+| Định dạng `tasks.md` | `overlay/`, rồi chạy `sdd-kit upstream bump`. Không sửa tay `openspec-schema/` |
+| Thêm, bớt skill | Danh sách `skills` trong `versions.json` |
+| Cách chọn workflow, lập kế hoạch, kết thúc | `skills/` |
+
+Luật riêng của một repo để ở `AGENTS.md` của repo đó, ngoài khối `sdd-kit`. Không đưa nội dung nội bộ hay PRD vào kit.
