@@ -27,7 +27,7 @@ git clone git@github.com:tungnxprintway/tungnx-sdd-kit.git ~/tungnx-sdd-kit
 ~/tungnx-sdd-kit/install
 ```
 
-Menu sẽ hỏi lần lượt. Không chắc thì cứ Enter theo gợi ý:
+**Chỉ có một lệnh `install` này, dùng cho mọi việc:** cài lần đầu, cập nhật, gỡ, và tải lại skill khi clone project sang máy khác. Chọn bằng phím mũi tên và Enter, không chắc thì cứ Enter theo gợi ý:
 
 | Câu hỏi | Nên chọn |
 |---|---|
@@ -273,12 +273,7 @@ Xong thì:
 | Trong project | Chính project đó | `docs/planning/` |
 | Thư mục riêng | `~/sdd-planning` | `~/sdd-planning/_bmad-output/` |
 
-Chưa cài BMAD thì chạy một trong hai lệnh này trong terminal:
-
-```bash
-sdd-kit install ~/du-an --bmad                                          # trong project
-sdd-kit planning ~/sdd-planning --repo ~/du-an-1 --repo ~/du-an-2    # thư mục riêng
-```
+Chưa cài BMAD thì chạy lại `~/tungnx-sdd-kit/install`, tới câu "Đặt BMAD ở đâu?" chọn một trong hai.
 
 ### Bước 2: Bàn ý tưởng (bỏ qua nếu đã rõ)
 
@@ -396,12 +391,12 @@ Các skill chia ticket, code và review code của BMAD cố ý không cài, vì
 
 ## 10. Tra cứu: lệnh trên terminal
 
-Gõ `sdd-kit` không kèm gì sẽ mở lại menu. Các lệnh dưới đây làm thẳng, không hỏi:
+**Bạn có thể bỏ qua phần này.** Gõ `sdd-kit` là mở lại đúng menu lúc cài. Các lệnh dưới đây chỉ là cách viết tắt, dành cho ai không muốn bấm menu:
 
 | Lệnh | Việc |
 |---|---|
 | `sdd-kit install ~/du-an` | Cài, cập nhật, hoặc tải lại skill sau khi clone repo về máy khác |
-| `sdd-kit install ~/du-an --bmad` | Như trên, kèm BMAD ngay trong repo |
+| `sdd-kit install ~/du-an --bmad` | Như trên, và trả lời "Trong project" cho câu hỏi BMAD |
 | `sdd-kit doctor ~/du-an` | Kiểm tra repo có khớp với kit không |
 | `sdd-kit uninstall ~/du-an` | Gỡ. Giữ lại spec và change của bạn |
 | `sdd-kit planning <thư mục> --repo ~/du-an` | Tạo thư mục kế hoạch BMAD |

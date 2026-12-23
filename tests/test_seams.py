@@ -218,6 +218,32 @@ class Seams(unittest.TestCase):
         self.assertTrue(skill.read_text().endswith("mine\n"))
         skill.write_text(original)
 
+    def test_fresh_clone_gets_the_locked_versions_not_an_upgrade(self):
+        repo = self.new_repo("clone")
+        self.kit("install", repo)
+        add = ["npx", "--yes", f"skills@{VERSIONS['skills_cli']}", "add"]
+        flags = ["-a", "universal", "-a", "claude-code", "-y"]
+        self.sh(repo, *add, "obra/superpowers#v7.0.2", "--skill", "writing-plans", *flags)
+        self.sh(repo, *add, "vercel-labs/agent-skills", "--skill", "web-design-guidelines", *flags)
+        lock = (repo / "skills-lock.json").read_bytes()
+        skill = repo / ".agents/skills/writing-plans/SKILL.md"
+        old = skill.read_bytes()
+        for name in (".agents", ".claude"):
+            shutil.rmtree(repo / name)
+
+        first = self.kit("install", repo).stdout
+        self.assertIn("đúng bản repo đã ghim", first)
+        self.assertIn("chạy install lần nữa", first)
+        self.assertEqual((repo / "skills-lock.json").read_bytes(), lock)
+        self.assertEqual(skill.read_bytes(), old)
+        self.assertTrue((repo / ".claude/skills/web-design-guidelines/SKILL.md").is_file())
+
+        self.kit("install", repo)
+        self.assertNotEqual(skill.read_bytes(), old)
+        locked = json.loads((repo / "skills-lock.json").read_text())["skills"]
+        self.assertEqual(locked["writing-plans"]["commit"], VERSIONS["sources"]["superpowers"]["commit"])
+        self.assertIn("web-design-guidelines", locked)
+
     def test_uninstall_returns_the_repo_to_its_original_files(self):
         repo = self.new_repo("removed")
         (repo / "AGENTS.md").write_text("# Mine\n")

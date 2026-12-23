@@ -285,9 +285,8 @@ def connect_repo(root: Path, agents: list[str], skills_here: bool, bmad: bool = 
     if "claude-code" in agents and not claude.exists():
         claude.write_text("@AGENTS.md\n", encoding="utf-8")
     print("  ✓ openspec/, AGENTS.md, .gitignore")
-    if skills_here and "hermes-agent" in agents and shutil.which("hermes"):
-        run(["hermes", "skills", "trust", str(root)], root)
-        print("  ✓ Hermes tin cậy repo này")
+    if skills_here:
+        trust_in_hermes(root, agents)
 
 
 def refuse_other_openspec(root: Path) -> None:
@@ -315,11 +314,15 @@ def install(repos: list[Path], agents: list[str], is_global: bool, bmad: bool = 
     if is_global:
         print("Skill global")
         add_skills(Place(None), versions, targets_for(Place(None), bmad), agents)
-    done = []
+    done, restored = [], []
     for root in repos:
         print(root)
         try:
             place = Place(None if is_global else root)
+            if is_fresh_clone(place) and (not bmad or "bmad" in place.locked()):
+                restore_locked(place, versions, agents)
+                restored.append(root)
+                continue
             if not is_global:
                 add_skills(place, versions, targets_for(place, bmad), agents)
             connect_repo(root, agents, skills_here=not is_global, bmad=bmad or uses_bmad(root, place))
@@ -328,9 +331,36 @@ def install(repos: list[Path], agents: list[str], is_global: bool, bmad: bool = 
             print(f"  ✗ {error}")
     print()
     results = [report(root, versions) for root in (done if repos else [None])]
-    if missed := [str(root) for root in repos if root not in done]:
+    if missed := [str(root) for root in repos if root not in done + restored]:
         print(f"✗ chưa cài xong: {', '.join(missed)}. Sửa lỗi ở trên rồi chạy lại, phần đã cài không bị ảnh hưởng.")
     return 1 if missed or any(results) else 0
+
+
+def is_fresh_clone(place: Place) -> bool:
+    """The lock names the kit's skills, but none of them is on this machine yet."""
+    names = place.locked().keys() & set(KIT_SKILLS)
+    return not place.is_global and bool(names) and not any((place.root / ".agents/skills" / n).exists() for n in names)
+
+
+def restore_locked(place: Place, versions: dict, agents: list[str]) -> None:
+    """Exactly what the repository committed, other sources' skills included. Never an upgrade."""
+    root = place.root
+    flags = [flag for agent in [BASE_AGENT, *agents] for flag in ("-a", agent)]
+    run(skills_cli(versions, "install", "--frozen-lockfile", *flags), root)
+    if missing := [n for n in place.locked() if not (root / ".agents/skills" / n / "SKILL.md").is_file()]:
+        raise KitError(f"chưa tải được: {', '.join(missing)}")
+    if uses_bmad(root, place):
+        setup_bmad(root, place, [root], "{project-root}/docs/planning")
+    trust_in_hermes(root, agents)
+    print(f"  ✓ đã tải lại {len(place.locked())} skill, đúng bản repo đã ghim")
+    if diagnose_skills(place, versions) or diagnose_repo(root, place):
+        print("  • kit trên máy khác bản này; chạy install lần nữa nếu muốn cập nhật repo theo kit")
+
+
+def trust_in_hermes(root: Path, agents: list[str]) -> None:
+    if "hermes-agent" in agents and shutil.which("hermes"):
+        run(["hermes", "skills", "trust", str(root)], root)
+        print("  ✓ Hermes tin cậy repo này")
 
 
 def targets_for(place: Place, bmad: bool) -> list[str]:
@@ -476,8 +506,7 @@ def install_planning(path: Path, repos: list[Path], agents: list[str]) -> int:
     set_block(root / ".gitignore", ignore_lines(root, skills_here=True), ("# ", ""))
     if "claude-code" in agents and not (root / "CLAUDE.md").exists():
         (root / "CLAUDE.md").write_text("@AGENTS.md\n", encoding="utf-8")
-    if "hermes-agent" in agents and shutil.which("hermes"):
-        run(["hermes", "skills", "trust", str(root)], root)
+    trust_in_hermes(root, agents)
     print("  ✓ thư mục kế hoạch BMAD")
     return 0
 
