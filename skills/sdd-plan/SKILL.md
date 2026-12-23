@@ -38,7 +38,11 @@ One epic is one change per repository. Split it when parts can ship on their own
 
 Copy ids and exact values. Do not copy prose: link it.
 
-## 3. Create the change
+## 3. Design the screen first, when there is one
+
+Only when this change adds or redesigns a screen, no `EXPERIENCE.md` covers it, and `impeccable` is installed: invoke `impeccable` with `shape <the screen>`. Its confirmed brief feeds step 4: states and flows become scenarios, layout and interaction go to design.md. It writes no code and does not change `DESIGN.md`.
+
+## 4. Create the change
 
 Invoke `openspec-propose` with the change name and the mapped content. The `sdd` schema makes it write `tasks.md` through `writing-plans`.
 
@@ -56,7 +60,7 @@ When there is a source document, the proposal carries:
 
 Paths are relative to the repository root. `IDs` lists what this change delivers. Every `Document` is a BMAD document; name an issue as `- Issue: #123`. `Out of scope` lists what the epic names and this change leaves out, each with a reason.
 
-## 4. Check
+## 5. Check
 
 ```bash
 python3 <this skill's directory>/scripts/trace.py openspec/changes/<change>
@@ -67,7 +71,7 @@ openspec validate <change> --strict
 
 It sees ids only. Reread the epic once for requirements and global invariants that carry no id or are not tied to the epic, and account for each.
 
-## 5. Get approval
+## 6. Get approval
 
 Show the requirements, the task list, the ids left out, and your recommended execution method with the reason. Stop until the user approves. Then commit the change on the feature branch and execute it.
 

@@ -27,6 +27,7 @@ Skip this for a question about the skills themselves.
 | Approved, steps unticked | `executing-plans` |
 | Requirement changed midway | `openspec-update-change` |
 | Every step ticked, or a fix is done, and no PR | `sdd-finish` |
+| A screen should be checked or judged on its own | `web-design-guidelines`, `impeccable critique` |
 | PR open with review comments | `receiving-code-review` |
 | PR open and green | The user merges |
 

@@ -59,6 +59,60 @@
         "bmad-agent-ux-designer",
         "bmad-agent-architect"
       ]
+    },
+    "impeccable": {
+      "repo": "pbakaus/impeccable",
+      "tag": "skill-v4.13.20",
+      "commit": "d2467a4db581015a38ace64c73ed188ce4e1fd00",
+      "target": "ui",
+      "needs": "web",
+      "skills": [
+        "impeccable"
+      ]
+    },
+    "playwright": {
+      "repo": "microsoft/playwright-cli",
+      "tag": "v0.1.27",
+      "commit": "d699ce8a1bab86b75e25caf3c465b821b1ca24a1",
+      "target": "ui",
+      "needs": "web",
+      "skills": [
+        "playwright-cli"
+      ]
+    },
+    "vercel": {
+      "repo": "vercel-labs/agent-skills",
+      "tag": "agent-skills-18e8440f8e9eebe072fe1617bf19af957e942a97",
+      "commit": "18e8440f8e9eebe072fe1617bf19af957e942a97",
+      "target": "ui",
+      "needs": "react",
+      "skills": [
+        "web-design-guidelines",
+        "vercel-react-best-practices"
+      ]
+    },
+    "shadcn": {
+      "repo": "shadcn-ui/ui",
+      "tag": "shadcn@4.24.1",
+      "commit": "a3ba5d44947e53034ac124f728e20b3b5b20e53f",
+      "target": "ui",
+      "needs": "shadcn",
+      "skills": [
+        "shadcn"
+      ]
+    },
+    "assistant-ui": {
+      "repo": "assistant-ui/skills",
+      "tag": null,
+      "commit": "ed37b961c3e5888f83c19ec8e32a35642afa1013",
+      "target": "ui",
+      "needs": "assistant-ui",
+      "skills": [
+        "assistant-ui",
+        "primitives",
+        "runtime",
+        "update"
+      ]
     }
   }
 }

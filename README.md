@@ -24,10 +24,10 @@ Cần có sẵn Python 3.11+, git, Node 22+. Nếu dùng BMAD thì cần thêm `
 
 ```bash
 git clone git@github.com:tungnxprintway/tungnx-sdd-kit.git ~/tungnx-sdd-kit
-~/tungnx-sdd-kit/install
+~/tungnx-sdd-kit/setup
 ```
 
-**Chỉ có một lệnh `install` này, dùng cho mọi việc:** cài lần đầu, cập nhật, gỡ, và tải lại skill khi clone project sang máy khác. Chọn bằng phím mũi tên và Enter, không chắc thì cứ Enter theo gợi ý:
+**Chỉ có một lệnh `setup` này, dùng cho mọi việc:** cài lần đầu, cập nhật, gỡ, và tải lại skill khi clone project sang máy khác. Chọn bằng phím mũi tên và Enter, không chắc thì cứ Enter theo gợi ý:
 
 | Câu hỏi | Nên chọn |
 |---|---|
@@ -36,6 +36,7 @@ git clone git@github.com:tungnxprintway/tungnx-sdd-kit.git ~/tungnx-sdd-kit
 | Phạm vi? | **Theo project**: mỗi repo giữ phiên bản riêng, không ảnh hưởng nhau |
 | Cài vào repo nào? | Bấm Space để chọn, chọn nhiều repo được |
 | Đặt BMAD ở đâu? | **Trong project** nếu việc lớn thường chỉ nằm ở một repo. **Thư mục riêng** nếu hay đụng nhiều repo |
+| Cài thêm bộ skill giao diện? | **Có**. Chỉ hỏi khi repo có giao diện web, và chỉ cài skill hợp với thư viện repo đang dùng |
 | Cài đặt? | Xem lại tóm tắt rồi chọn Có. Trước bước này chưa có gì thay đổi |
 
 Cài xong:
@@ -171,6 +172,15 @@ Bỏ task 3. Thêm trường hợp tháng không có dữ liệu thì hiện "Ch
 duyệt
 ```
 
+### Nếu có màn hình
+
+Đã cài bộ skill giao diện thì agent tự làm thêm hai việc:
+
+- **Trước khi lập kế hoạch**, nếu là màn hình mới: hỏi bạn vài câu về người dùng, trạng thái, bố cục (`/impeccable shape`).
+- **Trước khi mở PR:** mở trang thật ra xem, soát lỗi giao diện, và đính ảnh chụp vào PR.
+
+Agent không được tự sửa `DESIGN.md` hay màu sắc chung. Muốn đổi thì nó phải hỏi bạn.
+
 ### Bước 4: Agent code
 
 Nó làm lần lượt từng task trên một nhánh riêng: viết test trước, code cho test qua, tick vào `tasks.md`, commit. Hết task thì nó tự review toàn bộ.
@@ -273,7 +283,7 @@ Xong thì:
 | Trong project | Chính project đó | `docs/planning/` |
 | Thư mục riêng | `~/sdd-planning` | `~/sdd-planning/_bmad-output/` |
 
-Chưa cài BMAD thì chạy lại `~/tungnx-sdd-kit/install`, tới câu "Đặt BMAD ở đâu?" chọn một trong hai.
+Chưa cài BMAD thì chạy lại `~/tungnx-sdd-kit/setup`, tới câu "Đặt BMAD ở đâu?" chọn một trong hai.
 
 ### Bước 2: Bàn ý tưởng (bỏ qua nếu đã rõ)
 
@@ -385,6 +395,20 @@ Chỉ có 4 skill do kit viết, đều bắt đầu bằng `sdd-`. Chúng nối
 | `/bmad-review` | Phản biện tài liệu kế hoạch, không dùng cho code |
 | `/bmad` | Hỏi về chính BMAD |
 
+### Skill giao diện, cho repo có web
+
+| Skill | Việc | Bạn gõ hay agent tự gọi |
+|---|---|---|
+| `/impeccable shape` | Thiết kế một màn hình mới trước khi code | Agent tự gọi, bạn gõ cũng được |
+| `/impeccable critique`, `/impeccable audit` | Chấm chất lượng UX, kiểm tra kỹ thuật giao diện | Agent tự gọi, bạn gõ cũng được |
+| `/impeccable polish`, `/impeccable clarify`... | Chỉnh cho đẹp, viết lại chữ trên màn hình | Bạn gõ |
+| `/web-design-guidelines` | Soát theo bộ luật giao diện web của Vercel | Agent tự gọi, bạn gõ cũng được |
+| `/playwright-cli` | Mở trang thật, chụp màn hình | Agent tự gọi |
+| `/vercel-react-best-practices` | Luật tối ưu tốc độ React | Agent tự gọi |
+| `/shadcn`, `/assistant-ui`, `/primitives`, `/runtime`, `/update` | Dùng đúng thư viện tương ứng | Agent tự gọi, chỉ có khi repo dùng thư viện đó |
+
+**Thiết kế thì dùng cái nào?** Việc lớn đang làm theo BMAD: `/bmad-agent-ux-designer`. Chỉ một màn hình: `/impeccable shape`. Không dùng cả hai cho cùng một màn hình.
+
 Các skill chia ticket, code và review code của BMAD cố ý không cài, vì đã có OpenSpec và Superpowers.
 
 ---
@@ -395,8 +419,9 @@ Các skill chia ticket, code và review code của BMAD cố ý không cài, vì
 
 | Lệnh | Việc |
 |---|---|
-| `sdd-kit install ~/du-an` | Cài, cập nhật, hoặc tải lại skill sau khi clone repo về máy khác |
-| `sdd-kit install ~/du-an --bmad` | Như trên, và trả lời "Trong project" cho câu hỏi BMAD |
+| `sdd-kit setup ~/du-an` | Cài, cập nhật, hoặc tải lại skill sau khi clone repo về máy khác |
+| `sdd-kit setup ~/du-an --bmad` | Như trên, và trả lời "Trong project" cho câu hỏi BMAD |
+| `sdd-kit setup ~/du-an --ui` | Như trên, và trả lời "Có" cho câu hỏi giao diện |
 | `sdd-kit doctor ~/du-an` | Kiểm tra repo có khớp với kit không |
 | `sdd-kit uninstall ~/du-an` | Gỡ. Giữ lại spec và change của bạn |
 | `sdd-kit planning <thư mục> --repo ~/du-an` | Tạo thư mục kế hoạch BMAD |
@@ -426,9 +451,11 @@ Phần này chỉ cần khi muốn nâng phiên bản hoặc sửa chính bộ k
 | [Superpowers](https://github.com/obra/superpowers) | Lập kế hoạch, code, test, debug, review |
 | [Compound Engineering](https://github.com/EveryInc/compound-engineering-plugin) | Bài học |
 
-Kit không chứa code của 4 bộ. Nó ghim phiên bản trong `versions.json`, và thêm 4 skill của riêng nó: `sdd-start`, `sdd-plan`, `sdd-finish`, `sdd-help`.
+Repo có giao diện web thì thêm [impeccable](https://github.com/pbakaus/impeccable), [Vercel](https://github.com/vercel-labs/agent-skills), [Playwright CLI](https://github.com/microsoft/playwright-cli), [shadcn](https://github.com/shadcn-ui/ui) và [assistant-ui](https://github.com/assistant-ui/skills).
 
-### Khi 4 bộ ra bản mới
+Kit không chứa code của các bộ này. Nó ghim phiên bản trong `versions.json`, và thêm 4 skill của riêng nó: `sdd-start`, `sdd-plan`, `sdd-finish`, `sdd-help`.
+
+### Khi các bộ ra bản mới
 
 Mỗi thứ Hai, GitHub Actions thử bản mới, chạy test rồi mở một issue báo kết quả. Nó không tự nâng. Muốn nâng:
 
@@ -438,7 +465,7 @@ sdd-kit upstream check                 # có gì mới
 sdd-kit upstream bump superpowers      # nâng một bộ
 python3 -m unittest discover tests     # các chỗ nối còn chạy không
 git commit -am "chore: bump superpowers" && git push
-sdd-kit install ~/du-an                   # cập nhật từng repo
+sdd-kit setup ~/du-an                   # cập nhật từng repo
 ```
 
 Test hỏng nghĩa là bản mới làm gãy chỗ nối: sửa `overlay/` hoặc `skills/`, hoặc ở lại bản cũ.
