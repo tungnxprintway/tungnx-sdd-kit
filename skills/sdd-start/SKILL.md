@@ -19,12 +19,15 @@ No `openspec/schemas/sdd/` in this repository means the workflow is not connecte
 
 | Signal | Route |
 |---|---|
-| Several capabilities, unclear users or goal, or more than one repository | Planning folder: PRD and architecture with BMAD, then `sdd-plan` per epic |
+| Several capabilities, unclear users or goal, or more than one repository | BMAD, then `sdd-plan` per epic (see below) |
 | Observable behavior changes and the goal is clear | `sdd-plan` |
-| Something is broken | `systematic-debugging`. If the fix changes specified behavior, or the spec is silent about it, `sdd-plan` before the fix |
+| Broken, and the correct result is clear from a spec, test, document, earlier behavior or plain sense | `systematic-debugging` with a regression test, then `sdd-finish`. No change, no approval |
+| Broken, but "correct" has more than one reading, or the fix contradicts a spec | `systematic-debugging` up to the root cause, then `sdd-plan` before the fix |
 | Behavior stays the same: refactor, docs, version bump | Implement, verify, `sdd-finish` |
 
 Observable behavior is what a user or another system relies on: output, schema, metric value, API, schedule, exit code, permission.
+
+For the BMAD route, name the next skill for the user: `bmad-forge-idea` when the idea is untested, `bmad-agent-analyst` when users or goal are unclear, otherwise `bmad-agent-pm`; then `bmad-agent-ux-designer` when people will see a screen, and `bmad-agent-architect` when a lasting technical decision is open. When those skills are not installed here, they are in the separate planning folder: say so and stop.
 
 Between two routes, take the smaller one and name what would move it to the larger one.
 

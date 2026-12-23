@@ -25,7 +25,7 @@ from prompts import Option
 KIT = Path(__file__).resolve().parent.parent
 VERSIONS = KIT / "versions.json"
 KIT_REPO = "git@github.com:tungnxprintway/tungnx-sdd-kit.git"
-KIT_SKILLS = ["sdd-start", "sdd-plan", "sdd-finish"]
+KIT_SKILLS = ["sdd-start", "sdd-plan", "sdd-finish", "sdd-help"]
 # `universal` is .agents/skills. omp, Codex, OpenCode, Antigravity CLI and most others read it,
 # so it is always installed; the remaining agents get links to it.
 BASE_AGENT = "universal"
@@ -158,11 +158,12 @@ def set_block(path: Path, body: str | None, comment: tuple[str, str] = ("<!-- ",
     return True
 
 
-def ignore_lines(root: Path, skills_here: bool) -> str:
-    """Skill folders are installer output unless the project already tracks files in them."""
-    if not skills_here:
+def ignore_lines(root: Path, skills_here: bool, bmad: bool = False) -> str:
+    """Installer output is ignored unless the project already tracks files in it."""
+    folders = [".agents/skills/", *(f"{folder}/" for folder in LINK_DIRS[:2])] if skills_here else []
+    folders += ["_bmad/"] if bmad else []
+    if not folders:
         return ".superpowers/"
-    folders = [".agents/skills/", *(f"{folder}/" for folder in LINK_DIRS[:2])]
     tracked = run(["git", "ls-files", "--", *folders], root).stdout
     lines = [f for f in folders if f not in tracked]
     return "\n".join(["# Restore with: sdd-kit restore .", *lines, ".superpowers/"])
@@ -218,13 +219,14 @@ def refuse_conflicts(place: Place, versions: dict, names: set[str]) -> None:
         raise KitError(f"{place.name}: skill đã bị sửa tay, đưa phần sửa vào kit trước: {', '.join(edited)}")
 
 
-def add_skills(place: Place, versions: dict, target: str, agents: list[str]) -> None:
-    refuse_conflicts(place, versions, set(wanted(versions, target)) | (set(KIT_SKILLS) if target == "repo" else set()))
+def add_skills(place: Place, versions: dict, targets: list[str], agents: list[str]) -> None:
+    names = {name for target in targets for name in wanted(versions, target)}
+    refuse_conflicts(place, versions, names | (set(KIT_SKILLS) if "repo" in targets else set()))
     flags = [flag for agent in [BASE_AGENT, *agents] for flag in ("-a", agent)]
     sources = [
-        (f"{s['repo']}#{s['commit']}", s["skills"]) for s in versions["sources"].values() if s["target"] == target
+        (f"{s['repo']}#{s['commit']}", s["skills"]) for s in versions["sources"].values() if s["target"] in targets
     ]
-    if target == "repo":
+    if "repo" in targets:
         sources.append((kit_source(), KIT_SKILLS))
     for source, skills in sources:
         picks = [flag for skill in skills for flag in ("--skill", skill)]
@@ -258,14 +260,27 @@ def installed_openspec() -> str:
     return run(["openspec", "--version"], KIT, check=False).stdout.strip() if shutil.which("openspec") else ""
 
 
-def connect_repo(root: Path, agents: list[str], skills_here: bool) -> None:
+def rules(bmad: bool) -> str:
+    """The AGENTS.md block of a code repository."""
+    names = ["agents-repo.md", *(["agents-bmad.md"] if bmad else [])]
+    return "\n\n".join((KIT / "templates" / name).read_text(encoding="utf-8").strip() for name in names)
+
+
+def uses_bmad(root: Path, place: Place) -> bool:
+    """BMAD runs inside this repository, not in a separate planning folder."""
+    return "bmad" in place.locked() and (not place.is_global or (root / "_bmad/config.toml").is_file())
+
+
+def connect_repo(root: Path, agents: list[str], skills_here: bool, bmad: bool = False) -> None:
     """The part every project needs, wherever its skills live: schema, config and rules."""
     config = root / "openspec/config.yaml"
     shutil.copytree(KIT / "openspec-schema", root / SCHEMA_DIR, dirs_exist_ok=True)
     if not config.is_file():
         shutil.copy(KIT / "templates/config.yaml", config)
-    set_block(root / "AGENTS.md", (KIT / "templates/agents-repo.md").read_text(encoding="utf-8"))
-    set_block(root / ".gitignore", ignore_lines(root, skills_here), ("# ", ""))
+    if bmad:
+        setup_bmad(root, Place(root if skills_here else None), [root], "{project-root}/docs/planning")
+    set_block(root / "AGENTS.md", rules(bmad))
+    set_block(root / ".gitignore", ignore_lines(root, skills_here, bmad), ("# ", ""))
     claude = root / "CLAUDE.md"
     if "claude-code" in agents and not claude.exists():
         claude.write_text("@AGENTS.md\n", encoding="utf-8")
@@ -288,22 +303,26 @@ def refuse_other_openspec(root: Path) -> None:
         raise KitError(f"{root}/openspec: đã có OpenSpec nhưng thiếu config.yaml; tạo file đó với `schema: sdd` trước")
 
 
-def install(repos: list[Path], agents: list[str], is_global: bool) -> int:
+def install(repos: list[Path], agents: list[str], is_global: bool, bmad: bool = False) -> int:
+    """bmad: add BMAD inside these repositories. Where it already is, it is updated either way."""
     versions = load_versions()
+    if bmad:
+        require_uv()
     for root in repos:
         refuse_other_openspec(root)
     print("Máy")
     prepare_machine(versions)
     if is_global:
         print("Skill global")
-        add_skills(Place(None), versions, "repo", agents)
+        add_skills(Place(None), versions, targets_for(Place(None), bmad), agents)
     done = []
     for root in repos:
         print(root)
         try:
+            place = Place(None if is_global else root)
             if not is_global:
-                add_skills(Place(root), versions, "repo", agents)
-            connect_repo(root, agents, skills_here=not is_global)
+                add_skills(place, versions, targets_for(place, bmad), agents)
+            connect_repo(root, agents, skills_here=not is_global, bmad=bmad or uses_bmad(root, place))
             done.append(root)
         except KitError as error:
             print(f"  ✗ {error}")
@@ -314,9 +333,13 @@ def install(repos: list[Path], agents: list[str], is_global: bool) -> int:
     return 1 if missed or any(results) else 0
 
 
+def targets_for(place: Place, bmad: bool) -> list[str]:
+    return ["repo", "planning"] if bmad or "bmad" in place.locked() else ["repo"]
+
+
 def cmd_init(args: argparse.Namespace) -> int:
     repos = [] if args.is_global and not args.path else [git_root(p) for p in args.path or [Path(".")]]
-    return install(repos, args.agent or DEFAULT_AGENTS, args.is_global)
+    return install(repos, args.agent or DEFAULT_AGENTS, args.is_global, args.bmad)
 
 
 def cmd_restore(args: argparse.Namespace) -> int:
@@ -327,6 +350,8 @@ def cmd_restore(args: argparse.Namespace) -> int:
     prepare_machine(versions)
     flags = [flag for agent in [BASE_AGENT, *agents] for flag in ("-a", agent)]
     run(skills_cli(versions, "install", "--frozen-lockfile", *flags), root)
+    if uses_bmad(root, Place(root)):
+        setup_bmad(root, Place(root), [root], "{project-root}/docs/planning")
     return report(root, versions)
 
 
@@ -363,7 +388,7 @@ def remove_skills(place: Place, versions: dict) -> None:
     if not has_kit_skills(place):
         return
     lock = place.locked()
-    source = {skill: s["repo"] for s in versions["sources"].values() for skill in s["skills"] if s["target"] == "repo"}
+    source = {skill: s["repo"] for s in versions["sources"].values() for skill in s["skills"]}
     names = {n for n in lock if n in KIT_SKILLS or lock[n]["source"] == source.get(n)}
     if edited := edited_skills(place, versions, names):
         raise KitError(f"skill đã bị sửa tay, chưa gỡ gì: {', '.join(edited)}. Lưu phần sửa hoặc trả về bản gốc trước")
@@ -380,6 +405,8 @@ def disconnect_repo(root: Path) -> None:
     if not (root / "AGENTS.md").exists() and claude.is_file() and claude.read_text(encoding="utf-8") == "@AGENTS.md\n":
         claude.unlink()
     remove_openspec(root)
+    if (root / "_bmad").is_dir():
+        print("  • còn _bmad/ (cấu hình BMAD, có thể có phần bạn chỉnh): xóa tay nếu không cần")
 
 
 def remove_openspec(root: Path) -> None:
@@ -406,33 +433,56 @@ def cmd_uninstall(args: argparse.Namespace) -> int:
     return uninstall(repos, args.is_global)
 
 
-def install_planning(path: Path, repos: list[Path], agents: list[str]) -> int:
+def require_uv() -> None:
     if not shutil.which("uv"):
         raise KitError("BMAD cần `uv`: https://docs.astral.sh/uv/")
+
+
+def setup_bmad(root: Path, place: Place, repos: list[Path], output: str = "") -> None:
+    """Create or refresh _bmad/. An existing configuration keeps its answers."""
+    require_uv()
+    skills, config = place.root / ".agents/skills", root / "_bmad/config.toml"
+    setup = ["uv", "run", "-q", str(skills / "bmad/scripts/setup.py"), "--project-root", str(root)]
+    setup += ["--skill", str(skills / "bmad"), "--root", str(skills)]
+    if config.is_file():
+        run(setup, root)
+        return
+    answers: dict[str, dict[str, str]] = {}
+    for question in json.loads(run([*setup, "--list-config-questions"], root).stdout):
+        answers.setdefault(question["module"], {})[question["key"]] = question["default"]
+    answers.setdefault("method", {})["repo_topology"] = "monorepo" if repos == [root] else "polyrepo"
+    # The UX agent follows the design system a repository already has instead of inventing one.
+    designs = [r / "DESIGN.md" for r in repos if (r / "DESIGN.md").is_file()]
+    if len(designs) == 1:
+        design = "{project-root}/" + Path(os.path.relpath(designs[0], root)).as_posix()
+        answers.setdefault("core-tools", {})["design_system"] = design
+    with tempfile.NamedTemporaryFile("w", suffix=".toml", encoding="utf-8") as file:
+        for module, values in answers.items():
+            file.write(f"[modules.{json.dumps(module)}]\n")
+            file.writelines(f"{json.dumps(k)} = {json.dumps(v)}\n" for k, v in values.items())
+        file.flush()
+        run([*setup, "--module-answers", file.name], root)
+    if output:
+        default = 'output_folder = "{project-root}/_bmad-output"'
+        text = config.read_text(encoding="utf-8")
+        if default not in text:
+            raise KitError(f"{config}: không thấy output_folder mặc định của BMAD")
+        config.write_text(text.replace(default, f'output_folder = "{output}"'), encoding="utf-8")
+        created = root / "_bmad-output"
+        if created.is_dir() and not any(created.iterdir()):
+            created.rmdir()
+
+
+def install_planning(path: Path, repos: list[Path], agents: list[str]) -> int:
+    require_uv()
     versions = load_versions()
     path.mkdir(parents=True, exist_ok=True)
     root = path.resolve()
     print(root)
     if not (root / ".git").exists():
         run(["git", "init", "-q", "-b", "main"], root)
-    add_skills(Place(root), versions, "planning", agents)
-
-    skills = root / ".agents/skills"
-    setup = ["uv", "run", "-q", str(skills / "bmad/scripts/setup.py"), "--project-root", str(root)]
-    setup += ["--skill", str(skills / "bmad"), "--root", str(skills)]
-    if not (root / "_bmad/config.toml").is_file():
-        answers: dict[str, dict[str, str]] = {}
-        for question in json.loads(run([*setup, "--list-config-questions"], root).stdout):
-            answers.setdefault(question["module"], {})[question["key"]] = question["default"]
-        answers.setdefault("method", {})["repo_topology"] = "polyrepo"
-        with tempfile.NamedTemporaryFile("w", suffix=".toml", encoding="utf-8") as file:
-            for module, values in answers.items():
-                file.write(f"[modules.{json.dumps(module)}]\n")
-                file.writelines(f"{json.dumps(k)} = {json.dumps(v)}\n" for k, v in values.items())
-            file.flush()
-            run([*setup, "--module-answers", file.name], root)
-    else:
-        run(setup, root)
+    add_skills(Place(root), versions, ["planning"], agents)
+    setup_bmad(root, Place(root), repos)
     listing = "\n".join(f"- `{os.path.relpath(r, root)}`" for r in repos) or "- none yet"
     body = (KIT / "templates/agents-planning.md").read_text(encoding="utf-8").replace("{repos}", listing)
     set_block(root / "AGENTS.md", body)
@@ -523,17 +573,25 @@ def guided() -> int:
 
     title = "Nối luồng vào repo nào? (openspec/ và luật trong AGENTS.md)" if is_global else "Cài vào repo nào?"
     repos = ask_repos(title, 0 if is_global else 1)
-    planning = None
-    if prompts.confirm("Tạo thư mục kế hoạch BMAD? (PRD, kiến trúc cho việc lớn; có thể thêm sau)", False):
-        planning = Path(prompts.text("Thư mục kế hoạch", "~/sdd-planning")).expanduser()
+    where = prompts.select(
+        "Đặt BMAD ở đâu? (bàn ý tưởng, PRD, UX, kiến trúc cho việc lớn)",
+        [
+            Option("project", "Trong project", "gõ được ngay trong repo; tài liệu ở docs/planning/"),
+            Option("folder", "Thư mục riêng", "khi một việc lớn thường đụng nhiều repo"),
+            Option("none", "Không cài", "thêm sau cũng được"),
+        ],
+        "folder" if len(repos) > 1 else "project",
+    )
+    bmad = where == "project"
+    planning = Path(prompts.text("Thư mục kế hoạch", "~/sdd-planning")).expanduser() if where == "folder" else None
 
     versions = load_versions()
-    skills = len(wanted(versions, "repo")) + len(KIT_SKILLS)
+    skills = len(KIT_SKILLS) + sum(len(wanted(versions, t)) for t in (["repo", "planning"] if bmad else ["repo"]))
     print("Tóm tắt")
     print(f"  Agent      {', '.join([*labels, *(a for a in agents if not _known(a))])}")
     print(f"  Skill      {skills}, " + ("global: ~/.agents/skills" if is_global else "trong từng repo"))
     print(f"  Repo       {', '.join(str(r) for r in repos) or 'chưa nối repo nào'}")
-    print(f"  BMAD       {planning or 'không'}")
+    print(f"  BMAD       {'trong từng repo, tài liệu ở docs/planning/' if bmad else planning or 'không'}")
     if installed_openspec() != openspec_version(versions):
         print(f"  Máy        cài lệnh openspec {openspec_version(versions)} vào ~/.local")
     if "hermes-agent" in agents and not is_global:
@@ -544,8 +602,8 @@ def guided() -> int:
         return 1
 
     flags = "".join(f" --agent {a}" for a in agents) or f" --agent {BASE_AGENT}"
-    result = install(repos, agents, is_global)
-    commands = ["sdd-kit init" + "".join(f" {shlex.quote(str(r))}" for r in repos) + flags + " --global" * is_global]
+    result = install(repos, agents, is_global, bmad)
+    commands = ["sdd-kit init" + "".join(f" {shlex.quote(str(r))}" for r in repos) + flags + " --global" * is_global + " --bmad" * bmad]
     if planning:
         result = max(result, install_planning(planning, repos, agents))
         repo_flags = "".join(f" --repo {shlex.quote(str(r))}" for r in repos)
@@ -566,7 +624,8 @@ def _known(agent: str) -> bool:
 
 def diagnose_skills(place: Place, versions: dict) -> list[str]:
     errors = []
-    lock, pins = place.locked(), wanted(versions, "repo")
+    lock = place.locked()
+    pins = {name: commit for target in targets_for(place, False) for name, commit in wanted(versions, target).items()}
     again = "chạy lại init" if place.is_global else "chạy restore"
     folders = [".agents/skills"] + [
         folder for folder in LINK_DIRS if any((place.root / folder / name).exists() for name in KIT_SKILLS)
@@ -591,15 +650,16 @@ def diagnose_skills(place: Place, versions: dict) -> list[str]:
     return errors + [f"{name}: đã bị sửa tay" for name in edited_skills(place, versions, set(pins) | set(KIT_SKILLS))]
 
 
-def diagnose_repo(root: Path) -> list[str]:
-    errors = []
+def diagnose_repo(root: Path, place: Place) -> list[str]:
+    errors, bmad = [], uses_bmad(root, place)
+    if bmad and not (root / "_bmad/config.toml").is_file():
+        errors.append("_bmad/: thiếu; chạy restore")
     for source in sorted((KIT / "openspec-schema").rglob("*")):
         copy = root / SCHEMA_DIR / source.relative_to(KIT / "openspec-schema")
         if source.is_file() and (not copy.is_file() or copy.read_bytes() != source.read_bytes()):
             errors.append(f"{copy.relative_to(root)}: khác với kit; chạy init")
     agents, claude = root / "AGENTS.md", root / "CLAUDE.md"
-    block = (KIT / "templates/agents-repo.md").read_text(encoding="utf-8").strip()
-    if not agents.is_file() or block not in agents.read_text(encoding="utf-8"):
+    if not agents.is_file() or rules(bmad) not in agents.read_text(encoding="utf-8"):
         errors.append("AGENTS.md: thiếu hoặc cũ khối luật của kit; chạy init")
     if claude.is_file() and "@AGENTS.md" not in claude.read_text(encoding="utf-8"):
         errors.append("CLAUDE.md: không nạp @AGENTS.md nên Claude Code không thấy luật")
@@ -611,7 +671,7 @@ def report(root: Path | None, versions: dict) -> int:
     place = Place(root)
     if root and not place.locked().keys() & set(KIT_SKILLS) and Place(None).locked().keys() & set(KIT_SKILLS):
         place = Place(None)
-    errors = diagnose_skills(place, versions) + (diagnose_repo(root) if root else [])
+    errors = diagnose_skills(place, versions) + (diagnose_repo(root, place) if root else [])
     if (found := installed_openspec()) != openspec_version(versions):
         errors.append(f"lệnh openspec: {found or 'chưa có'}, kit ghim {openspec_version(versions)}; chạy init")
     print(f"{'✗' if errors else '✓'} {root or 'global'}" + ("" if errors else ": khớp với kit"))
@@ -747,6 +807,7 @@ def main() -> int:
         sub.add_argument("--global", dest="is_global", action="store_true", help="skills in the home folder")
         if name == "init":
             sub.add_argument("--agent", action="append", default=[], help=agent_help)
+            sub.add_argument("--bmad", action="store_true", help="also BMAD inside the repository (docs/planning/)")
     restore = command("restore", cmd_restore, "Reinstall the locked skills after a fresh clone")
     restore.add_argument("path", type=Path, nargs="?", default=Path("."))
     restore.add_argument("--agent", action="append", default=[], help=agent_help)

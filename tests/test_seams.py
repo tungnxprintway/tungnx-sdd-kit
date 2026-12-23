@@ -147,7 +147,7 @@ class Seams(unittest.TestCase):
 
     def test_every_agent_folder_has_every_skill(self):
         expected = {s for src in VERSIONS["sources"].values() if src["target"] == "repo" for s in src["skills"]}
-        expected |= {"sdd-start", "sdd-plan", "sdd-finish"}
+        expected |= {p.parent.name for p in KIT.glob("skills/*/SKILL.md")}
         for folder in (".agents/skills", ".claude/skills"):
             found = {p.parent.name for p in (self.repo / folder).glob("*/SKILL.md")}
             self.assertEqual(found, expected, folder)
@@ -255,7 +255,8 @@ class Seams(unittest.TestCase):
         self.assertTrue((home / "code/.claude/skills/sdd-start/SKILL.md").is_file())
         self.assertTrue((home / "code/openspec/config.yaml").is_file())
         self.assertEqual((home / ".local/bin/sdd-kit").resolve(), KIT / "bin/sdd-kit")
-        self.assertRegex(output, r"sdd-kit init \S*/code --agent claude-code")
+        self.assertRegex(output, r"sdd-kit init \S*/code --agent claude-code --bmad")
+        self.assertTrue((home / "code/.claude/skills/bmad-agent-ux-designer/SKILL.md").is_file())
 
     def test_global_install_connects_a_repo_and_uninstalls(self):
         home = self.tmp / "global-home"
@@ -297,6 +298,45 @@ class Seams(unittest.TestCase):
         self.assertEqual(done.returncode, 2)
         self.assertEqual(mine.read_text(), "mine")
         self.assertFalse((home / ".agents").exists())
+
+    def test_bmad_inside_a_repo_respects_its_design_system(self):
+        repo = self.new_repo("with-bmad")
+        (repo / "DESIGN.md").write_text("# Our look\n")
+        self.kit("init", repo, "--bmad")
+        self.assertFalse((repo / "_bmad-output").exists())
+        self.sh(repo, "git", "add", "-A")
+        tracked = self.sh(repo, "git", "ls-files").stdout
+        self.assertNotIn("_bmad", tracked)
+        self.assertNotIn(".agents", tracked)
+
+        resolve = ["uv", "run", "-q", repo / "_bmad/scripts/resolve_config.py", "--project-root", repo]
+        keys = ["--key", "core.output_folder", "--key", "modules.core-tools.design_system"]
+        resolved = self.sh(repo, *resolve, *keys).stdout
+        self.assertIn("docs/planning", resolved)
+        self.assertIn("DESIGN.md", resolved)
+        self.assertIn("### BMAD in this repository", (repo / "AGENTS.md").read_text())
+
+        # A plain update keeps BMAD, and a fresh clone gets _bmad/ back.
+        self.kit("init", repo)
+        self.assertIn("khớp với kit", self.kit("doctor", repo).stdout)
+        config = (repo / "_bmad/config.toml").read_text()
+        for name in ("_bmad", ".agents", ".claude"):
+            shutil.rmtree(repo / name)
+        self.assertIn("_bmad/: thiếu", self.kit("doctor", repo, ok=False).stdout)
+        self.kit("restore", repo)
+        self.assertEqual((repo / "_bmad/config.toml").read_text(), config)
+
+        self.kit("uninstall", repo)
+        self.assertEqual(json.loads((repo / "skills-lock.json").read_text())["skills"], {})
+        self.assertEqual((repo / "DESIGN.md").read_text(), "# Our look\n")
+
+    def test_ux_documents_still_carry_a_status_and_requirement_ids(self):
+        folder = self.tmp / "ux"
+        self.kit("planning", folder)
+        templates = folder / ".agents/skills/bmod-method/doc-templates"
+        ux = (templates / "template-ux-epic.md").read_text()
+        for token in ("status: draft", "EXPERIENCE.md", "REQ-", "DESIGN.md"):
+            self.assertIn(token, ux)
 
     def test_planning_folder_has_the_document_templates(self):
         folder = self.tmp / "planning"

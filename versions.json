@@ -51,8 +51,12 @@
         "bmad-facilitate",
         "bmad-review",
         "bmad-customize",
+        "bmad-brainstorming",
+        "bmad-forge-idea",
+        "bmad-deep-recon",
         "bmad-agent-analyst",
         "bmad-agent-pm",
+        "bmad-agent-ux-designer",
         "bmad-agent-architect"
       ]
     }

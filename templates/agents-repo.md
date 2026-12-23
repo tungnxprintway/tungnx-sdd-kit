@@ -4,9 +4,10 @@ Installed by `sdd-kit`. For a feature, behavior change, bug or refactor, start w
 
 | Work | Route |
 |---|---|
-| Large, unclear, or across repos | PRD and architecture in the planning folder (BMAD), then as below |
+| Large, unclear, or across repos | BMAD first (PRD, UX when there is a screen, architecture), then `sdd-plan` per epic |
 | Behavior change | `sdd-plan` → user approves → `executing-plans` → `sdd-finish` |
-| Bug | `systematic-debugging` → `sdd-finish`; open a change only when the spec is wrong or silent |
+| Bug, correct result is clear | `systematic-debugging` with a regression test → `sdd-finish`; no approval needed |
+| Bug, "correct" is debatable or a spec must change | `sdd-plan` → user approves → fix |
 | Refactor, docs, version bump | implement and verify → `sdd-finish`; no change |
 
 These rules override the installed skills:
