@@ -113,7 +113,7 @@ class Seams(unittest.TestCase):
         }
         cls.repo = cls.new_repo("repo")
         (cls.repo / "AGENTS.md").write_text("# Mine\n")
-        cls.kit("init", cls.repo)
+        cls.kit("install", cls.repo)
         cls.skills = cls.repo / ".agents/skills"
 
     @classmethod
@@ -201,28 +201,28 @@ class Seams(unittest.TestCase):
     def test_finishing_still_offers_a_pull_request(self):
         self.assertRegex((self.skills / "finishing-a-development-branch/SKILL.md").read_text(), r"(?i)pull request")
 
-    def test_doctor_restore_and_local_edits(self):
+    def test_doctor_reinstall_and_local_edits(self):
         self.assertIn("khớp với kit", self.kit("doctor", self.repo).stdout)
         lock = (self.repo / "skills-lock.json").read_bytes()
         shutil.rmtree(self.repo / ".agents/skills")
         shutil.rmtree(self.repo / ".claude/skills")
-        self.assertIn("thiếu; chạy restore", self.kit("doctor", self.repo, ok=False).stdout)
-        self.kit("restore", self.repo)
+        self.assertIn("thiếu; chạy install", self.kit("doctor", self.repo, ok=False).stdout)
+        self.kit("install", self.repo)
         self.assertEqual((self.repo / "skills-lock.json").read_bytes(), lock)
 
         skill = self.skills / "writing-plans/SKILL.md"
         original = skill.read_text()
         skill.write_text(original + "\nmine\n")
         self.assertIn("writing-plans: đã bị sửa tay", self.kit("doctor", self.repo, ok=False).stdout)
-        self.assertEqual(self.kit("init", self.repo, ok=False).returncode, 1)
+        self.assertEqual(self.kit("install", self.repo, ok=False).returncode, 1)
         self.assertTrue(skill.read_text().endswith("mine\n"))
         skill.write_text(original)
 
     def test_uninstall_returns_the_repo_to_its_original_files(self):
         repo = self.new_repo("removed")
         (repo / "AGENTS.md").write_text("# Mine\n")
-        self.kit("init", repo)
-        self.kit("init", repo)
+        self.kit("install", repo)
+        self.kit("install", repo)
         self.kit("uninstall", repo)
         left = {str(p.relative_to(repo)) for p in repo.rglob("*") if p.is_file() and ".git" not in p.parts}
         left.discard("skills-lock.json")
@@ -234,7 +234,7 @@ class Seams(unittest.TestCase):
         mine = repo / ".claude/skills/writing-plans/SKILL.md"
         mine.parent.mkdir(parents=True)
         mine.write_text("mine")
-        self.assertEqual(self.kit("init", repo, ok=False).returncode, 1)
+        self.assertEqual(self.kit("install", repo, ok=False).returncode, 1)
         self.assertEqual(mine.read_text(), "mine")
 
     def test_guided_install_asks_and_does_everything(self):
@@ -255,7 +255,7 @@ class Seams(unittest.TestCase):
         self.assertTrue((home / "code/.claude/skills/sdd-start/SKILL.md").is_file())
         self.assertTrue((home / "code/openspec/config.yaml").is_file())
         self.assertEqual((home / ".local/bin/sdd-kit").resolve(), KIT / "bin/sdd-kit")
-        self.assertRegex(output, r"sdd-kit init \S*/code --agent claude-code --bmad")
+        self.assertRegex(output, r"sdd-kit install \S*/code --agent claude-code --bmad")
         self.assertTrue((home / "code/.claude/skills/bmad-agent-ux-designer/SKILL.md").is_file())
 
     def test_global_install_connects_a_repo_and_uninstalls(self):
@@ -269,7 +269,7 @@ class Seams(unittest.TestCase):
             return subprocess.run([str(KIT / "bin/sdd-kit"), *map(str, args)], env=env, text=True, capture_output=True)
 
         agents = ["--agent", "claude-code", "--agent", "antigravity"]
-        done = kit("init", repo, "--global", *agents)
+        done = kit("install", repo, "--global", *agents)
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         self.assertFalse((repo / ".agents").exists())
         for folder in (".agents/skills", ".claude/skills", ".gemini/config/skills"):
@@ -279,7 +279,7 @@ class Seams(unittest.TestCase):
         original = skill.read_text()
         skill.write_text(original + "mine\n")
         self.assertIn("sdd-plan: đã bị sửa tay", kit("doctor", repo).stdout)
-        self.assertEqual(kit("init", repo, "--global").returncode, 2)
+        self.assertEqual(kit("install", repo, "--global").returncode, 2)
         self.assertEqual(kit("uninstall", "--global").returncode, 1)
         self.assertTrue(skill.read_text().endswith("mine\n"))
         skill.write_text(original)
@@ -293,7 +293,7 @@ class Seams(unittest.TestCase):
         mine.parent.mkdir(parents=True)
         mine.write_text("mine")
         done = subprocess.run(
-            [str(KIT / "bin/sdd-kit"), "init", "--global"], env=self.env | {"HOME": str(home)}, cwd=home, capture_output=True
+            [str(KIT / "bin/sdd-kit"), "install", "--global"], env=self.env | {"HOME": str(home)}, cwd=home, capture_output=True
         )
         self.assertEqual(done.returncode, 2)
         self.assertEqual(mine.read_text(), "mine")
@@ -302,7 +302,7 @@ class Seams(unittest.TestCase):
     def test_bmad_inside_a_repo_respects_its_design_system(self):
         repo = self.new_repo("with-bmad")
         (repo / "DESIGN.md").write_text("# Our look\n")
-        self.kit("init", repo, "--bmad")
+        self.kit("install", repo, "--bmad")
         self.assertFalse((repo / "_bmad-output").exists())
         self.sh(repo, "git", "add", "-A")
         tracked = self.sh(repo, "git", "ls-files").stdout
@@ -317,13 +317,13 @@ class Seams(unittest.TestCase):
         self.assertIn("### BMAD in this repository", (repo / "AGENTS.md").read_text())
 
         # A plain update keeps BMAD, and a fresh clone gets _bmad/ back.
-        self.kit("init", repo)
+        self.kit("install", repo)
         self.assertIn("khớp với kit", self.kit("doctor", repo).stdout)
         config = (repo / "_bmad/config.toml").read_text()
         for name in ("_bmad", ".agents", ".claude"):
             shutil.rmtree(repo / name)
         self.assertIn("_bmad/: thiếu", self.kit("doctor", repo, ok=False).stdout)
-        self.kit("restore", repo)
+        self.kit("install", repo)
         self.assertEqual((repo / "_bmad/config.toml").read_text(), config)
 
         self.kit("uninstall", repo)

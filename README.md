@@ -276,7 +276,7 @@ Xong thì:
 Chưa cài BMAD thì chạy một trong hai lệnh này trong terminal:
 
 ```bash
-sdd-kit init ~/du-an --bmad                                          # trong project
+sdd-kit install ~/du-an --bmad                                          # trong project
 sdd-kit planning ~/sdd-planning --repo ~/du-an-1 --repo ~/du-an-2    # thư mục riêng
 ```
 
@@ -400,10 +400,9 @@ Gõ `sdd-kit` không kèm gì sẽ mở lại menu. Các lệnh dưới đây l�
 
 | Lệnh | Việc |
 |---|---|
-| `sdd-kit init ~/du-an` | Cài hoặc cập nhật một repo |
-| `sdd-kit init ~/du-an --bmad` | Như trên, kèm BMAD ngay trong repo |
+| `sdd-kit install ~/du-an` | Cài, cập nhật, hoặc tải lại skill sau khi clone repo về máy khác |
+| `sdd-kit install ~/du-an --bmad` | Như trên, kèm BMAD ngay trong repo |
 | `sdd-kit doctor ~/du-an` | Kiểm tra repo có khớp với kit không |
-| `sdd-kit restore ~/du-an` | Vừa clone repo về máy khác: cài lại đúng skill đã ghim |
 | `sdd-kit uninstall ~/du-an` | Gỡ. Giữ lại spec và change của bạn |
 | `sdd-kit planning <thư mục> --repo ~/du-an` | Tạo thư mục kế hoạch BMAD |
 
@@ -444,7 +443,7 @@ sdd-kit upstream check                 # có gì mới
 sdd-kit upstream bump superpowers      # nâng một bộ
 python3 -m unittest discover tests     # các chỗ nối còn chạy không
 git commit -am "chore: bump superpowers" && git push
-sdd-kit init ~/du-an                   # cập nhật từng repo
+sdd-kit install ~/du-an                   # cập nhật từng repo
 ```
 
 Test hỏng nghĩa là bản mới làm gãy chỗ nối: sửa `overlay/` hoặc `skills/`, hoặc ở lại bản cũ.

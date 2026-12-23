@@ -7,7 +7,7 @@ description: Use at the start of any request to build, change, fix or refactor s
 
 Pick the smallest route that is safe, then hand over. Write no code here.
 
-No `openspec/schemas/sdd/` in this repository means the workflow is not connected here. Say so, name `sdd-kit init .`, and do the task without this workflow.
+No `openspec/schemas/sdd/` in this repository means the workflow is not connected here. Say so, name `sdd-kit install .`, and do the task without this workflow.
 
 ## 1. Look before asking
 
