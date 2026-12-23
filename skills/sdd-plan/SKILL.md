@@ -26,7 +26,7 @@ One epic is one change per repository. Split it when parts can ship on their own
 |---|---|
 | Problem, why now | proposal `Why`, two sentences, linked |
 | `CAP-N` | proposal `Capabilities` |
-| `FR-N`, `REQ-N` | a requirement with scenarios in the delta spec |
+| `FR-N`, `REQ-N`, `E01-REQ-N` | a requirement with scenarios in the delta spec |
 | `INV-N` | a requirement when a user can observe it; otherwise `## Global Constraints` in tasks.md |
 | `OKR-N` with a threshold | a scenario when a test can check it; otherwise a non-goal of this change |
 | `AD-N` | design `Decisions`, linked; an ADR in this repository when it outlives the change |
@@ -49,7 +49,7 @@ When there is a source document, the proposal carries:
 - Out of scope: CAP-3 (second release)
 ```
 
-Paths are relative to the repository root. `IDs` lists what this change delivers. `Out of scope` lists what the epic names and this change leaves out, each with a reason.
+Paths are relative to the repository root. `IDs` lists what this change delivers. Every `Document` is a BMAD document; name an issue as `- Issue: #123`. `Out of scope` lists what the epic names and this change leaves out, each with a reason.
 
 ## 4. Check
 
@@ -58,7 +58,9 @@ python3 <this skill's directory>/scripts/trace.py openspec/changes/<change>
 openspec validate <change> --strict
 ```
 
-`trace.py` fails when a listed id is missing from the specs, design or plan, when it does not exist in the source, or when the source is not final. Fix the change, not the list.
+`trace.py` fails when a listed id is missing from the specs, design or plan or unknown to the source, when an id the source gives to this epic is not listed at all, or when a document is not `status: final`. Fix the change, not the list.
+
+It sees ids only. Reread the epic once for requirements and global invariants that carry no id or are not tied to the epic, and account for each.
 
 ## 5. Get approval
 

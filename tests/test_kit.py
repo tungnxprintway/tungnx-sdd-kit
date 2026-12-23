@@ -96,9 +96,28 @@ class Trace(unittest.TestCase):
         self.prd("final", "E01 CAP-1 CAP-2")
         self.assertIn("INV-1: not found in the source", self.problems())
 
+    def test_id_of_the_epic_left_out_of_the_proposal(self):
+        self.prd("final", "INV-1 CAP-2\n### E01: Guard\nCAP-1, CAP-3, needs E02\n### E02: Other\nCAP-4\n")
+        self.assertEqual(self.problems(), "CAP-3: in prd.md for this epic, but neither delivered nor out of scope")
+
+    def test_epic_prd_requirements_keep_their_prefix(self):
+        (self.root / "prd.md").write_text(
+            "---\ntemplate: prd-epic\nstatus: final\n---\n<!-- E01-REQ-99 -->\n"
+            "E01-REQ-01 E01-REQ-02 E02-REQ-01 E02-REQ-03\n"
+        )
+        self.source("E01, E01-REQ-01", "none")
+        (self.change / "tasks.md").write_text("E02-REQ-01\n")
+        problems = self.problems()
+        self.assertIn("E01-REQ-01: not referenced", problems)
+        self.assertIn("E01-REQ-02: in prd.md for this epic", problems)
+        self.assertNotIn("REQ-99", problems)
+        self.assertNotIn("E02", problems)
+
     def test_draft_and_missing_source(self):
         self.prd("draft", "E01 CAP-1 CAP-2 INV-1")
         self.assertIn("status is draft", self.problems())
+        (self.root / "prd.md").write_text("E01 CAP-1 CAP-2 INV-1\n\n---\nstatus: final\n---\n")
+        self.assertIn("status is missing", self.problems())
         (self.root / "prd.md").unlink()
         self.assertIn("source document not found", self.problems())
 

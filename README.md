@@ -57,7 +57,7 @@ Không chắc thì gọi `sdd-start`, nó tự chọn luồng.
 
 | Từ → sang | Cách nối | Kiểm tra bằng |
 |---|---|---|
-| BMAD → OpenSpec | `sdd-plan` chuyển từng mã (`CAP-1`, `FR-3`, `INV-2`, `AD-4`) vào spec, design hoặc plan | `trace.py`: thiếu mã hoặc PRD chưa `final` là báo lỗi |
+| BMAD → OpenSpec | `sdd-plan` chuyển từng mã (`CAP-1`, `FR-3`, `INV-2`, `AD-4`) vào spec, design hoặc plan | `trace.py`: mã của epic bị bỏ sót, hoặc PRD chưa `final`, là báo lỗi. Yêu cầu không có mã thì phải tự đọc lại |
 | OpenSpec → Superpowers | Schema `sdd` cho `writing-plans` viết thẳng `tasks.md` | Cả hai công cụ cùng đọc được một file |
 | Superpowers → Compound → OpenSpec | `sdd-finish`: bài học → archive → kiểm tra lại → PR | `openspec validate --all --strict` và kiểm tra của repo |
 
