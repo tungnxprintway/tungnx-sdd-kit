@@ -1,0 +1,35 @@
+  - id: tasks
+    generates: tasks.md
+    description: Implementation plan, readable by both OpenSpec and Superpowers
+    template: tasks.md
+    instruction: |
+      Write this file with the `writing-plans` skill. Its spec is this change:
+      proposal.md, every file under specs/, and design.md when present.
+
+      Before planning, resolve any Open Question in design.md that would change
+      what gets built. Ask the user; do not plan on an unstated assumption.
+
+      Two tools parse this one file, so keep the format of `writing-plans` exactly:
+      - The plan header, then `## Global Constraints` and `## Review Focus`.
+      - One `### Task N: <name>` heading per task. Superpowers finds tasks by it.
+      - Every step is `- [ ] **Step K: <action>**`. OpenSpec counts progress by it.
+        Only `- [x]` reads as done. Use checkboxes for steps only.
+      - `**Spec:**` names this change's directory.
+
+      Differences from the skill's defaults:
+      - Save to this artifact's path, never to docs/superpowers/plans/.
+      - Archiving and opening the PR are not tasks. `sdd-finish` does them.
+      - Do not offer an execution choice yet. The plan is approved together with
+        the rest of the change.
+    requires:
+      - specs
+      - design
+
+apply:
+  requires: [ tasks ]
+  tracks: tasks.md
+  instruction: |
+    Execute tasks.md with the `executing-plans` skill, or with
+    `subagent-driven-development` when the user chose it. After a task's
+    verification passes, tick its steps in tasks.md and commit that with the task.
+    When every step is ticked and the final review is clean, use `sdd-finish`.

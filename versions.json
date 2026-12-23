@@ -1,0 +1,60 @@
+{
+  "skills_cli": "1.12.2",
+  "sources": {
+    "openspec": {
+      "repo": "Fission-AI/OpenSpec",
+      "tag": "v2.4.2",
+      "commit": "4f28a56a994ddbcdd647c1639036ab8c8b6d62a6",
+      "target": "repo",
+      "skills": [
+        "openspec-propose",
+        "openspec-update-change",
+        "openspec-archive-change",
+        "openspec-sync-specs"
+      ]
+    },
+    "superpowers": {
+      "repo": "obra/superpowers",
+      "tag": "v7.1.0",
+      "commit": "522986dabe61efd8bee711a6ffe30df679cf6195",
+      "target": "repo",
+      "skills": [
+        "writing-plans",
+        "executing-plans",
+        "subagent-driven-development",
+        "test-driven-development",
+        "systematic-debugging",
+        "verification-before-completion",
+        "requesting-code-review",
+        "receiving-code-review",
+        "finishing-a-development-branch"
+      ]
+    },
+    "compound": {
+      "repo": "EveryInc/compound-engineering-plugin",
+      "tag": "compound-engineering-v3.41.0",
+      "commit": "6ac8fc35e542f97f803031191513d17d99ba4999",
+      "target": "repo",
+      "skills": [
+        "ce-compound"
+      ]
+    },
+    "bmad": {
+      "repo": "bmad-code-org/BMAD-METHOD",
+      "tag": "v7.3.0",
+      "commit": "8ab4695d53138a554fb473030fd11cfb47c6dafc",
+      "target": "planning",
+      "skills": [
+        "bmad",
+        "bmod-core-tools",
+        "bmod-method",
+        "bmad-facilitate",
+        "bmad-review",
+        "bmad-customize",
+        "bmad-agent-analyst",
+        "bmad-agent-pm",
+        "bmad-agent-architect"
+      ]
+    }
+  }
+}

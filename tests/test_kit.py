@@ -1,0 +1,107 @@
+"""Offline tests: managed text blocks and the source id trace."""
+
+import importlib.util
+import tempfile
+import unittest
+from importlib.machinery import SourceFileLoader
+from pathlib import Path
+
+KIT = Path(__file__).resolve().parent.parent
+
+
+def load(name: str, path: Path):
+    spec = importlib.util.spec_from_loader(name, SourceFileLoader(name, str(path)))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+kit = load("sdd_kit", KIT / "bin/sdd-kit")
+trace = load("trace", KIT / "skills/sdd-plan/scripts/trace.py")
+
+
+class Blocks(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.file = Path(tmp.name) / "AGENTS.md"
+
+    def test_install_update_remove_keeps_surrounding_text(self):
+        self.file.write_text("# Mine\n\nrule\n")
+        kit.set_block(self.file, "one")
+        self.file.write_text(self.file.read_text() + "\n## After\n")
+        kit.set_block(self.file, "two")
+        text = self.file.read_text()
+        self.assertNotIn("one", text)
+        self.assertLess(text.index("rule"), text.index("two"))
+        self.assertLess(text.index("two"), text.index("## After"))
+        kit.set_block(self.file, None)
+        self.assertEqual(self.file.read_text(), "# Mine\n\nrule\n\n## After\n")
+
+    def test_same_content_is_not_rewritten(self):
+        kit.set_block(self.file, "one")
+        self.assertFalse(kit.set_block(self.file, "one"))
+
+    def test_file_created_only_for_the_block_is_removed_with_it(self):
+        kit.set_block(self.file, "one")
+        kit.set_block(self.file, None)
+        self.assertFalse(self.file.exists())
+
+    def test_broken_markers_are_refused(self):
+        self.file.write_text("<!-- sdd-kit:start -->\nhalf\n")
+        with self.assertRaises(kit.KitError):
+            kit.set_block(self.file, "one")
+
+
+class Trace(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.change = self.root / "change"
+        (self.change / "specs/a").mkdir(parents=True)
+        self.prd("final", "E01 CAP-1 CAP-2 INV-1")
+        self.source("E01, CAP-1, INV-1", "CAP-2 (later)")
+        (self.change / "specs/a/spec.md").write_text("### Requirement: x (CAP-1)\n")
+        (self.change / "tasks.md").write_text("## Global Constraints\n- INV-1\n")
+
+    def prd(self, status, body):
+        (self.root / "prd.md").write_text(f"---\ntitle: x\nstatus: {status}\n---\n{body}\n")
+
+    def source(self, ids, dropped):
+        (self.change / "proposal.md").write_text(
+            f"## Why\nx\n\n## Source\n\n- Document: prd.md\n- IDs: {ids}\n- Out of scope: {dropped}\n\n## Impact\nCAP-9\n"
+        )
+
+    def problems(self):
+        return "\n".join(trace.trace(self.change, self.root))
+
+    def test_covered(self):
+        self.assertEqual(self.problems(), "")
+
+    def test_no_source_section(self):
+        (self.change / "proposal.md").write_text("## Why\nx\n")
+        self.assertEqual(self.problems(), "")
+
+    def test_claimed_but_not_planned(self):
+        self.source("E01, CAP-1, CAP-2, INV-1", "none")
+        self.assertIn("CAP-2: not referenced", self.problems())
+
+    def test_id_prefix_is_not_a_match(self):
+        self.prd("final", "E01 CAP-1 CAP-12")
+        self.source("CAP-1, CAP-12", "none")
+        self.assertIn("CAP-12: not referenced", self.problems())
+
+    def test_id_unknown_to_the_source(self):
+        self.prd("final", "E01 CAP-1 CAP-2")
+        self.assertIn("INV-1: not found in the source", self.problems())
+
+    def test_draft_and_missing_source(self):
+        self.prd("draft", "E01 CAP-1 CAP-2 INV-1")
+        self.assertIn("status is draft", self.problems())
+        (self.root / "prd.md").unlink()
+        self.assertIn("source document not found", self.problems())
+
+
+if __name__ == "__main__":
+    unittest.main()

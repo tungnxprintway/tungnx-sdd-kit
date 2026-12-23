@@ -1,0 +1,457 @@
+#!/usr/bin/env python3
+"""sdd-kit: one pinned spec-driven workflow (BMAD, OpenSpec, Superpowers, Compound Engineering).
+
+Needs Python 3.11+, git and Node 22+. `planning` also needs uv.
+"""
+
+import argparse
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import urllib.request
+from pathlib import Path
+
+KIT = Path(__file__).resolve().parent.parent
+VERSIONS = KIT / "versions.json"
+KIT_REPO = "git@github.com:tungnxprintway/tungnx-sdd-kit.git"
+KIT_SKILLS = ["sdd-start", "sdd-plan", "sdd-finish"]
+# `universal` is .agents/skills, which omp, Hermes, Antigravity, Codex, OpenCode and most
+# others read. Claude Code only reads .claude/skills, so it gets links.
+AGENTS = ["universal", "claude-code"]
+SCHEMA_DIR = Path("openspec/schemas/sdd")
+QUIET_ENV = {
+    "DISABLE_TELEMETRY": "1",
+    "DO_NOT_TRACK": "1",
+    "OPENSPEC_TELEMETRY": "0",
+    "OPENSPEC_NO_UPDATE_CHECK": "1",
+}
+
+
+class KitError(Exception):
+    pass
+
+
+def run(cmd: list[str], cwd: Path, check: bool = True) -> subprocess.CompletedProcess[str]:
+    done = subprocess.run(
+        cmd, cwd=cwd, env=os.environ | QUIET_ENV, text=True, capture_output=True, stdin=subprocess.DEVNULL
+    )
+    if check and done.returncode:
+        tail = "\n".join((done.stdout + done.stderr).strip().splitlines()[-15:])
+        raise KitError(f"{' '.join(cmd[:6])} failed ({done.returncode}):\n{tail}")
+    return done
+
+
+def load_versions() -> dict:
+    return json.loads(VERSIONS.read_text(encoding="utf-8"))
+
+
+def skills_cli(versions: dict, *args: str) -> list[str]:
+    return ["npx", "--yes", f"skills@{versions['skills_cli']}", *args]
+
+
+def openspec_cli(versions: dict, *args: str) -> list[str]:
+    return ["npx", "--yes", f"@fission-ai/openspec@{openspec_version(versions)}", *args]
+
+
+def openspec_version(versions: dict) -> str:
+    return versions["sources"]["openspec"]["tag"].removeprefix("v")
+
+
+def git_root(path: Path) -> Path:
+    if not path.is_dir():
+        raise KitError(f"{path}: no such directory")
+    done = run(["git", "rev-parse", "--show-toplevel"], path, check=False)
+    if done.returncode:
+        raise KitError(f"{path}: not a git repository")
+    return Path(done.stdout.strip())
+
+
+def read_lock(root: Path) -> dict[str, dict]:
+    lock = root / "skills-lock.json"
+    return json.loads(lock.read_text(encoding="utf-8")).get("skills", {}) if lock.is_file() else {}
+
+
+def kit_source() -> str:
+    """Where the kit's own skills install from: the pushed commit of this checkout."""
+    if override := os.environ.get("SDD_KIT_SOURCE"):
+        return override
+    if run(["git", "status", "--porcelain", "--", "skills"], KIT).stdout.strip():
+        raise KitError(f"{KIT}/skills has uncommitted changes: commit and push them first")
+    commit = run(["git", "log", "-1", "--format=%H", "--", "skills"], KIT).stdout.strip()
+    if not run(["git", "branch", "-r", "--contains", commit], KIT).stdout.strip():
+        raise KitError(f"kit commit {commit[:8]} is not pushed: projects could not restore it")
+    return f"{KIT_REPO}#{commit}"
+
+
+def wanted(versions: dict, target: str) -> dict[str, str]:
+    """Skill name -> pinned commit for upstream sources of one target."""
+    return {
+        skill: source["commit"]
+        for source in versions["sources"].values()
+        if source["target"] == target
+        for skill in source["skills"]
+    }
+
+
+# --- managed text blocks -------------------------------------------------------------
+
+
+def set_block(path: Path, body: str | None, comment: tuple[str, str] = ("<!-- ", " -->")) -> bool:
+    """Write, replace or (body=None) remove the kit's block. Text outside it is never touched."""
+    start, end = (f"{comment[0]}sdd-kit:{edge}{comment[1]}" for edge in ("start", "end"))
+    old = path.read_text(encoding="utf-8") if path.is_file() else ""
+    if old.count(start) != old.count(end) or old.count(start) > 1:
+        raise KitError(f"{path}: broken sdd-kit markers, fix them by hand")
+    block = f"{start}\n{body.strip()}\n{end}\n" if body is not None else ""
+    if start in old:
+        head, rest = old.split(start, 1)
+        tail = rest.split(end, 1)[1].removeprefix("\n")
+        new = head + block + tail if block else head.rstrip("\n") + ("\n" if head.strip() else "") + tail
+    elif block:
+        new = f"{old.rstrip()}\n\n{block}" if old.strip() else block
+    else:
+        new = old
+    if new == old:
+        return False
+    if new.strip():
+        path.write_text(new, encoding="utf-8")
+    else:
+        path.unlink()
+    return True
+
+
+def ignore_lines(root: Path) -> str:
+    """Skill folders are installer output unless the project already tracks files in them."""
+    folders = [".agents/skills/", ".claude/skills/"]
+    tracked = run(["git", "ls-files", "--", *folders], root).stdout
+    lines = [f for f in folders if f not in tracked]
+    return "\n".join(["# Restore with: sdd-kit restore .", *lines, ".superpowers/"])
+
+
+# --- install -------------------------------------------------------------------------
+
+
+def refuse_conflicts(root: Path, versions: dict, names: set[str]) -> None:
+    lock = read_lock(root)
+    ours = {source["repo"] for source in versions["sources"].values()}
+    foreign = [
+        f"{name} (from {lock[name]['source']})"
+        for name in sorted(names & lock.keys())
+        if lock[name]["source"] not in ours and name not in KIT_SKILLS
+    ]
+    unlocked = [
+        f"{name} (not in skills-lock.json)"
+        for name in sorted(names - lock.keys())
+        for folder in (".agents/skills", ".claude/skills")
+        if (root / folder / name).exists()
+    ]
+    if foreign or unlocked:
+        raise KitError("skills with the same name already exist:\n  " + "\n  ".join(dict.fromkeys(foreign + unlocked)))
+    if lock:
+        report = run(skills_cli(versions, "check", *sorted(names & lock.keys())), root, check=False).stdout
+        edited = re.findall(r"(\S+) has local changes", report)
+        if edited:
+            raise KitError(f"edited locally, move the edits into the kit first: {', '.join(edited)}")
+
+
+def add_skills(root: Path, versions: dict, target: str, agents: list[str]) -> None:
+    flags = [flag for agent in agents for flag in ("-a", agent)]
+    sources = [
+        (f"{s['repo']}#{s['commit']}", s["skills"]) for s in versions["sources"].values() if s["target"] == target
+    ]
+    if target == "repo":
+        sources.append((kit_source(), KIT_SKILLS))
+    for source, skills in sources:
+        picks = [flag for skill in skills for flag in ("--skill", skill)]
+        run(skills_cli(versions, "add", source, *picks, *flags, "-y"), root)
+        print(f"✓ {source.split('#')[0]}: {len(skills)} skills")
+
+
+def cmd_init(args: argparse.Namespace) -> int:
+    versions, root = load_versions(), git_root(args.path)
+    agents = [*AGENTS, *(a for a in args.agent if a not in AGENTS)]
+    refuse_conflicts(root, versions, set(wanted(versions, "repo")) | set(KIT_SKILLS))
+    config = root / "openspec/config.yaml"
+    if config.is_file() and not re.search(r"^schema:[ \t]*sdd[ \t]*$", config.read_text(encoding="utf-8"), re.M):
+        raise KitError(f"{config}: uses another schema; set `schema: sdd` first")
+
+    add_skills(root, versions, "repo", agents)
+    shutil.copytree(KIT / "openspec-schema", root / SCHEMA_DIR, dirs_exist_ok=True)
+    if not config.is_file():
+        shutil.copy(KIT / "templates/config.yaml", config)
+    set_block(root / "AGENTS.md", (KIT / "templates/agents-repo.md").read_text(encoding="utf-8"))
+    set_block(root / ".gitignore", ignore_lines(root), ("# ", ""))
+    claude = root / "CLAUDE.md"
+    if not claude.exists():
+        claude.write_text("@AGENTS.md\n", encoding="utf-8")
+    print("✓ openspec/, AGENTS.md, .gitignore\n")
+    return cmd_doctor(args)
+
+
+def cmd_restore(args: argparse.Namespace) -> int:
+    versions, root = load_versions(), git_root(args.path)
+    flags = [flag for agent in [*AGENTS, *args.agent] for flag in ("-a", agent)]
+    run(skills_cli(versions, "install", "--frozen-lockfile", *flags), root)
+    return cmd_doctor(args)
+
+
+def cmd_uninstall(args: argparse.Namespace) -> int:
+    versions, root = load_versions(), git_root(args.path)
+    names = sorted((set(wanted(versions, "repo")) | set(KIT_SKILLS)) & read_lock(root).keys())
+    if names:
+        run(skills_cli(versions, "remove", *names, "-y"), root)
+    set_block(root / "AGENTS.md", None)
+    set_block(root / ".gitignore", None, ("# ", ""))
+    claude = root / "CLAUDE.md"
+    if not (root / "AGENTS.md").exists() and claude.is_file() and claude.read_text(encoding="utf-8") == "@AGENTS.md\n":
+        claude.unlink()
+    openspec = root / "openspec"
+    kept = [p for part in ("specs", "changes") for p in (openspec / part).rglob("*.md")]
+    if kept:
+        print(f"• kept openspec/: it holds {len(kept)} of your documents and their schema")
+    elif openspec.is_dir():
+        shutil.rmtree(openspec)
+    print(f"✓ removed {len(names)} skills")
+    return 0
+
+
+def cmd_planning(args: argparse.Namespace) -> int:
+    versions = load_versions()
+    repos = [git_root(r) for r in args.repo]
+    args.path.mkdir(parents=True, exist_ok=True)
+    root = args.path.resolve()
+    if not (root / ".git").exists():
+        run(["git", "init", "-q", "-b", "main"], root)
+    refuse_conflicts(root, versions, set(wanted(versions, "planning")))
+    add_skills(root, versions, "planning", AGENTS)
+
+    skills = root / ".agents/skills"
+    setup = ["uv", "run", "-q", str(skills / "bmad/scripts/setup.py"), "--project-root", str(root)]
+    setup += ["--skill", str(skills / "bmad"), "--root", str(skills)]
+    if not (root / "_bmad/config.toml").is_file():
+        answers: dict[str, dict[str, str]] = {}
+        for question in json.loads(run([*setup, "--list-config-questions"], root).stdout):
+            answers.setdefault(question["module"], {})[question["key"]] = question["default"]
+        answers.setdefault("method", {})["repo_topology"] = "polyrepo"
+        with tempfile.NamedTemporaryFile("w", suffix=".toml", encoding="utf-8") as file:
+            for module, values in answers.items():
+                file.write(f"[modules.{json.dumps(module)}]\n")
+                file.writelines(f"{json.dumps(k)} = {json.dumps(v)}\n" for k, v in values.items())
+            file.flush()
+            run([*setup, "--module-answers", file.name], root)
+    else:
+        run(setup, root)
+    listing = "\n".join(f"- `{os.path.relpath(r, root)}`" for r in repos) or "- none yet"
+    body = (KIT / "templates/agents-planning.md").read_text(encoding="utf-8").replace("{repos}", listing)
+    set_block(root / "AGENTS.md", body)
+    set_block(root / ".gitignore", ignore_lines(root), ("# ", ""))
+    if not (root / "CLAUDE.md").exists():
+        (root / "CLAUDE.md").write_text("@AGENTS.md\n", encoding="utf-8")
+    print(f"✓ planning folder ready: {root}")
+    return 0
+
+
+def cmd_setup(args: argparse.Namespace) -> int:
+    """Per machine: the openspec command the skills call, and sdd-kit on PATH."""
+    versions = load_versions()
+    run(["npm", "install", "-g", f"@fission-ai/openspec@{openspec_version(versions)}"], KIT)
+    run(["openspec", "config", "set", "telemetry.enabled", "false"], KIT)
+    link = Path.home() / ".local/bin/sdd-kit"
+    link.parent.mkdir(parents=True, exist_ok=True)
+    if link.is_symlink() or not link.exists():
+        link.unlink(missing_ok=True)
+        link.symlink_to(KIT / "bin/sdd-kit")
+    print(f"✓ openspec {openspec_version(versions)} (telemetry off), {link}")
+    return 0
+
+
+# --- doctor -------------------------------------------------------------------------
+
+
+def diagnose(root: Path, versions: dict) -> tuple[list[str], list[str]]:
+    errors, notes = [], []
+    lock, pins = read_lock(root), wanted(versions, "repo")
+    for name in [*pins, *KIT_SKILLS]:
+        if name not in lock:
+            errors.append(f"{name}: not installed")
+        elif name in pins and lock[name].get("commit") != pins[name]:
+            errors.append(f"{name}: at {lock[name].get('commit', '?')[:8]}, kit pins {pins[name][:8]}; run init")
+        for folder in (".agents/skills", ".claude/skills"):
+            if name in lock and not (root / folder / name / "SKILL.md").is_file():
+                errors.append(f"{folder}/{name}: missing; run restore")
+    repos = {s["repo"] for s in versions["sources"].values()}
+    for name in sorted(lock.keys() - pins.keys() - set(KIT_SKILLS)):
+        if lock[name]["source"] in repos:
+            errors.append(f"{name}: left out of the kit on purpose; `npx skills remove {name}`")
+    report = run(skills_cli(versions, "check"), root, check=False).stdout if lock else ""
+    errors += [f"{name}: edited locally" for name in re.findall(r"(\S+) has local changes", report)]
+
+    for source in sorted((KIT / "openspec-schema").rglob("*")):
+        copy = root / SCHEMA_DIR / source.relative_to(KIT / "openspec-schema")
+        if source.is_file() and (not copy.is_file() or copy.read_bytes() != source.read_bytes()):
+            errors.append(f"{copy.relative_to(root)}: differs from the kit; run init")
+    agents = root / "AGENTS.md"
+    block = (KIT / "templates/agents-repo.md").read_text(encoding="utf-8").strip()
+    if not agents.is_file() or block not in agents.read_text(encoding="utf-8"):
+        errors.append("AGENTS.md: workflow block missing or outdated; run init")
+    claude = root / "CLAUDE.md"
+    if not claude.is_file() or "@AGENTS.md" not in claude.read_text(encoding="utf-8"):
+        errors.append("CLAUDE.md: does not import AGENTS.md, so Claude Code misses the workflow")
+
+    cli = shutil.which("openspec")
+    found = run(["openspec", "--version"], root, check=False).stdout.strip() if cli else "none"
+    if found != openspec_version(versions):
+        errors.append(f"openspec command: {found}, kit pins {openspec_version(versions)}; run `sdd-kit setup`")
+    hermes = Path.home() / ".hermes/config.yaml"
+    if hermes.is_file() and str(root) not in hermes.read_text(encoding="utf-8"):
+        notes.append(f"Hermes ignores project skills until skills.trusted_project_dirs in {hermes} lists {root}")
+    return errors, notes
+
+
+def cmd_doctor(args: argparse.Namespace) -> int:
+    versions, root = load_versions(), git_root(args.path)
+    errors, notes = diagnose(root, versions)
+    for error in errors:
+        print(f"✗ {error}")
+    for note in notes:
+        print(f"• {note}")
+    if not errors:
+        print(f"✓ {root} matches the kit")
+    return 1 if errors else 0
+
+
+# --- upstream -----------------------------------------------------------------------
+
+
+def latest_tag(repo: str) -> str:
+    request = urllib.request.Request(f"https://api.github.com/repos/{repo}/releases/latest")
+    if token := os.environ.get("GITHUB_TOKEN"):
+        request.add_header("Authorization", f"Bearer {token}")
+    with urllib.request.urlopen(request, timeout=30) as response:
+        return json.load(response)["tag_name"]
+
+
+def skill_paths(clone: Path, commit: str) -> dict[str, str]:
+    """Skill name -> folder at one commit. Shipped skills only, not test fixtures."""
+    files = run(["git", "ls-tree", "-r", "--name-only", commit, "--", "skills"], clone).stdout.splitlines()
+    skip = {"evals", "tests", "fixtures"}
+    folders = [Path(f).parent for f in files if f.endswith("/SKILL.md") and not skip & set(Path(f).parts)]
+    return {folder.name: str(folder) for folder in folders}
+
+
+def describe_update(source: dict, tag: str) -> tuple[str, str]:
+    """(new commit, markdown summary of what changed in the skills this kit uses)."""
+    with tempfile.TemporaryDirectory() as tmp:
+        clone = Path(tmp)
+        run(["git", "clone", "-q", "--bare", f"https://github.com/{source['repo']}.git", "."], clone)
+        commit = run(["git", "rev-parse", f"{tag}^{{commit}}"], clone).stdout.strip()
+        before, after = skill_paths(clone, source["commit"]), skill_paths(clone, commit)
+        lines = []
+        for name in source["skills"]:
+            if name not in after:
+                lines.append(f"- **{name}: gone upstream**")
+                continue
+            old, new = f"{source['commit']}:{before[name]}", f"{commit}:{after[name]}"
+            stat = run(["git", "diff", "--shortstat", old, new], clone).stdout.strip()
+            if stat:
+                lines.append(f"- {name}: {stat}")
+        if added := sorted(after.keys() - before.keys()):
+            lines.append(f"- new skills, not installed: {', '.join(added)}")
+        lines.append(f"- https://github.com/{source['repo']}/compare/{source['tag']}...{tag}")
+        return commit, "\n".join(lines)
+
+
+def build_schema(versions: dict) -> None:
+    """openspec-schema/ = upstream `spec-driven` with its tasks and apply parts replaced."""
+    with tempfile.TemporaryDirectory() as tmp:
+        work = Path(tmp)
+        (work / "openspec").mkdir()
+        (work / "openspec/config.yaml").write_text("schema: spec-driven\n", encoding="utf-8")
+        run(openspec_cli(versions, "schema", "fork", "spec-driven", "sdd"), work)
+        fork = work / SCHEMA_DIR
+        text = (fork / "schema.yaml").read_text(encoding="utf-8")
+        head, found, tail = text.partition("  - id: tasks\n")
+        if not found or not re.search(r"^apply:", tail, re.M) or "- id:" in tail:
+            raise KitError("upstream schema changed shape: `tasks` is no longer the last artifact")
+        overlay = (KIT / "overlay/tasks.yaml").read_text(encoding="utf-8")
+        head = re.sub(r"^description:.*$", "description: OpenSpec change whose plan Superpowers executes", head, count=1, flags=re.M)
+        (fork / "schema.yaml").write_text(head + overlay, encoding="utf-8")
+        shutil.copy(KIT / "overlay/tasks.md", fork / "templates/tasks.md")
+        run(openspec_cli(versions, "schema", "validate", "sdd"), work)
+        shutil.rmtree(KIT / "openspec-schema", ignore_errors=True)
+        shutil.copytree(fork, KIT / "openspec-schema")
+
+
+def cmd_upstream(args: argparse.Namespace) -> int:
+    versions = load_versions()
+    names = args.source or [*versions["sources"], "skills-cli"]
+    if unknown := set(names) - {*versions["sources"], "skills-cli"}:
+        raise KitError(f"unknown source: {', '.join(sorted(unknown))}")
+    changed = False
+    for name in names:
+        if name == "skills-cli":
+            tag = latest_tag("vercel-labs/skills").removeprefix("v")
+            if tag == versions["skills_cli"]:
+                print(f"skills-cli {tag}: current")
+                continue
+            print(f"## skills-cli {versions['skills_cli']} → {tag}\n")
+            versions["skills_cli"], changed = tag, True
+            continue
+        source = versions["sources"][name]
+        tag = latest_tag(source["repo"])
+        if tag == source["tag"]:
+            print(f"{name} {tag}: current")
+            continue
+        commit, summary = describe_update(source, tag)
+        print(f"## {name} {source['tag']} → {tag}\n\n{summary}\n")
+        source["tag"], source["commit"], changed = tag, commit, True
+    if args.action == "check":
+        return 0
+    if changed:
+        VERSIONS.write_text(json.dumps(versions, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    build_schema(versions)
+    print("Pins written. Now: python3 -m unittest discover tests, review `git diff`, commit, push.")
+    return 0
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(prog="sdd-kit", description=__doc__.splitlines()[0])
+    commands = parser.add_subparsers(required=True, metavar="command")
+
+    def command(name: str, func, text: str) -> argparse.ArgumentParser:
+        sub = commands.add_parser(name, help=text, description=text)
+        sub.set_defaults(func=func)
+        return sub
+
+    command("setup", cmd_setup, "Once per machine: install the pinned openspec command")
+    for name, func, text in (
+        ("init", cmd_init, "Install the workflow in a code repository, or update it to this kit"),
+        ("restore", cmd_restore, "Reinstall the locked skills after a fresh clone"),
+        ("doctor", cmd_doctor, "Compare a code repository with this kit"),
+        ("uninstall", cmd_uninstall, "Remove the workflow; keep your specs and changes"),
+    ):
+        sub = command(name, func, text)
+        sub.add_argument("path", type=Path, nargs="?", default=Path("."))
+        if name in ("init", "restore"):
+            sub.add_argument("--agent", action="append", default=[], help="extra agent id of the skills CLI; repeatable")
+    planning = command("planning", cmd_planning, "Create or update the BMAD planning folder")
+    planning.add_argument("path", type=Path)
+    planning.add_argument("--repo", action="append", type=Path, default=[], help="code repository it plans for; repeatable")
+    upstream = command("upstream", cmd_upstream, "See or take new versions of the four sources")
+    upstream.add_argument("action", choices=["check", "bump"])
+    upstream.add_argument("source", nargs="*", help="openspec, superpowers, compound, bmad, skills-cli; default all")
+
+    args = parser.parse_args()
+    try:
+        return args.func(args)
+    except KitError as error:
+        print(f"sdd-kit: {error}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

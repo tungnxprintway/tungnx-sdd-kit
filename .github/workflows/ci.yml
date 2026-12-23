@@ -1,0 +1,61 @@
+name: Kit
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "0 1 * * 1" # Monday 08:00 in Vietnam
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
+      - name: Test the pinned versions
+        if: github.event_name == 'push' || github.event_name == 'pull_request'
+        run: python3 -m unittest discover tests
+
+      - name: Try the newest upstream versions
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        shell: bash
+        run: |
+          bin/sdd-kit upstream bump > report.md
+          if git diff --quiet; then
+            echo "Every source is current."
+            exit 0
+          fi
+          if python3 -m unittest discover tests > tests.log 2>&1; then
+            result="✅ Bridge tests pass on the new versions."
+          else
+            result="❌ Bridge tests fail on the new versions. Stay on the current pins until the kit is fixed."
+          fi
+          {
+            echo "$result"
+            echo
+            grep -v '^Pins written' report.md
+            echo
+            echo '```text'
+            tail -n 40 tests.log
+            echo '```'
+          } > body.md
+          title="Upstream updates available"
+          number=$(gh issue list --state open --search "in:title \"$title\"" --json number --jq '.[0].number // empty')
+          if [ -n "$number" ]; then
+            gh issue edit "$number" --body-file body.md
+          else
+            gh issue create --title "$title" --body-file body.md
+          fi
