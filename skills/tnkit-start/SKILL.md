@@ -30,7 +30,7 @@ No `openspec/schemas/sdd/` in this repository means the kit is not connected her
 
 ## 3. Find the workflow to recommend
 
-Every workflow has the same backbone: `tnkit-plan` → `executing-plans` → `tnkit-finish`, on one OpenSpec change. They differ in what comes before the plan and in who approves it.
+Every workflow has the same backbone: `tnkit-plan` → execute → `tnkit-finish`, on one OpenSpec change. They differ in what comes before the plan and in who approves it. The way to execute is chosen when the plan is ready, not here.
 
 | Workflow | In Vietnamese | Signal | Before the plan | Plan approval |
 |---|---|---|---|---|
@@ -51,6 +51,7 @@ Between two workflows, take the smaller one and name what would move it to the l
 Send one message, with the agent's question tool when it has one, then wait for the answer:
 
 - **Workflow.** The recommended one first, marked as recommended, with the reason from this request in one sentence. Then at most two others, and only those whose signal also matches this request. Never offer Small change when observable behavior changes. When only one fits, offer that one and ask for a yes. For each: its skills in order, the joining ones included, and whether the plan must be approved before code.
+- **The command** that starts the recommended workflow, as "Handing over" in `AGENTS.md` says: its first skill, the request in a few words, and the workflow's name.
 - **Open questions**, only what the repository cannot answer and what would change the result: scope, a rule with two readings, a trade-off the user owns. Each with your recommended answer. Often there are none.
 
 Call a workflow by its name, never by a letter or number. To a user who writes Vietnamese, use the Vietnamese name from the table.
@@ -65,7 +66,7 @@ When the user picks one you did not recommend, name the risk once, then follow i
 
 ## 5. Hand over
 
-Invoke the first skill of the chosen workflow. Whatever comes before the plan ends in `tnkit-plan`, never in code: `systematic-debugging` stops at the proven root cause, and its fix is planned and executed like any other change.
+Once the user has chosen, invoke the first skill of the workflow. Whatever comes before the plan ends in `tnkit-plan`, never in code: `systematic-debugging` stops at the proven root cause, and its fix is planned and executed like any other change.
 
 Ask about the workflow again only when a finding makes it wrong, such as a small change that turns out to alter behavior.
 

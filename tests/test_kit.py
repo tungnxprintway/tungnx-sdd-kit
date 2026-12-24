@@ -27,6 +27,7 @@ def load(name: str, path: Path):
 sys.path.insert(0, str(KIT / "bin"))
 kit = load("sdd_kit", KIT / "bin/sdd-kit")
 trace = load("trace", KIT / "skills/tnkit-plan/scripts/trace.py")
+graph = load("graph", KIT / "skills/tnkit-plan/scripts/graph.py")
 
 
 class Blocks(unittest.TestCase):
@@ -246,6 +247,71 @@ class Trace(unittest.TestCase):
         self.assertIn("status is missing", self.problems())
         (self.root / "prd.md").unlink()
         self.assertIn("source document not found", self.problems())
+
+
+def task(number, blocked="none", files="", done=False):
+    line = f"**Blocked by:** {blocked}\n\n" if blocked is not None else ""
+    touched = "".join(f"- Modify: {file}\n" for file in files.split())
+    return f"### Task {number}: x\n\n{line}**Files:**\n{touched}\n- [{'x' if done else ' '}] **Step 1: x**\n\n"
+
+
+class Graph(unittest.TestCase):
+    def run_on(self, *tasks):
+        with tempfile.TemporaryDirectory() as tmp:
+            plan = Path(tmp) / "tasks.md"
+            plan.write_text("# Plan\n\n---\n\n" + "".join(tasks))
+            out = io.StringIO()
+            with mock.patch.object(sys, "argv", ["graph.py", str(plan)]), contextlib.redirect_stdout(out):
+                return graph.main(), out.getvalue()
+
+    def test_ready_follows_the_ticks(self):
+        chain = [task(2, "Task 1"), task(3, "Task 1 (same type, see design)"), task(4, "Task 2, Task 3")]
+        code, out = self.run_on(task(1), *chain)
+        self.assertEqual(code, 0)
+        self.assertIn("Widest: 2\nReady: Task 1\n", out)
+        self.assertIn("Ready: Task 2, Task 3\n", self.run_on(task(1, done=True), *chain)[1])
+        done = [task(1, done=True), task(2, "Task 1", done=True)]
+        self.assertIn("Ready: Task 3\n", self.run_on(*done, *chain[1:])[1])
+        self.assertIn("Ready: none\n", self.run_on(task(1, done=True))[1])
+
+    def test_a_half_ticked_task_is_not_done(self):
+        half = task(1, done=True) + "- [ ] **Step 2: y**\n\n"
+        self.assertIn("Ready: Task 1\n", self.run_on(half, task(2, "Task 1"))[1])
+
+    def test_blockers_that_cannot_be_used_are_refused(self):
+        for blocked, message in (
+            (None, "no `**Blocked by:**` line"),
+            ("", "no `**Blocked by:**` line"),
+            ("the parser", "cannot read `the parser`"),
+            ("Task 9", "Task 9, which is not in this plan"),
+            ("Task 2", "Task 2, which does not come before it"),
+            ("Task 3", "Task 3, which does not come before it"),
+        ):
+            with self.subTest(blocked):
+                code, out = self.run_on(task(1), task(2, blocked), task(3))
+                self.assertEqual(code, 1)
+                self.assertIn(message, out)
+
+    def test_a_shared_file_needs_an_edge(self):
+        code, out = self.run_on(task(1, files="`a.py:3-9`"), task(2, files="`b.py` `a.py`"))
+        self.assertEqual(code, 1)
+        self.assertIn("Task 1 and Task 2 may run together but both touch a.py", out)
+        # An edge through another task is enough.
+        chain = task(1, files="`a.py`"), task(2, "Task 1"), task(3, "Task 2", files="`a.py`")
+        self.assertEqual(self.run_on(*chain)[0], 0)
+
+    def test_remarks_after_a_path_are_not_files(self):
+        names = graph.paths("`app/(shop)/page.tsx:1-20`, `b.py` (add `total`)")
+        self.assertEqual(names, {"app/(shop)/page.tsx", "b.py"})
+
+    def test_examples_in_code_and_closing_sections_are_not_tasks(self):
+        fenced = "````markdown\n```\n### Task 7: example\n- [ ] **Step 1: x**\n```\n````\n"
+        closing = "## Closing checks\n\n- [ ] not a step of Task 1\n"
+        code, out = self.run_on(task(1, done=True), fenced, closing)
+        self.assertEqual((code, out.splitlines()[0]), (0, "1 tasks, 1 done"))
+
+    def test_a_plan_without_tasks_is_refused(self):
+        self.assertEqual(self.run_on("## Notes\n")[0], 1)
 
 
 if __name__ == "__main__":

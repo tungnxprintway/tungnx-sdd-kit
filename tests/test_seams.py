@@ -141,7 +141,7 @@ class Seams(unittest.TestCase):
         (change / "proposal.md").write_text(PROPOSAL)
         (change / "specs/run-shape/spec.md").write_text(SPEC)
         plan = (self.repo / "openspec/schemas/sdd/templates/tasks.md").read_text()
-        (change / "tasks.md").write_text(plan + "\n### Task 2: Document it\n\n- [ ] **Step 1: Update the doc**\n")
+        (change / "tasks.md").write_text(plan + "\n### Task 2: Document it\n\n**Blocked by:** Task 1\n\n- [ ] **Step 1: Update the doc**\n")
         (self.repo / "prd.md").write_text("---\nstatus: final\n---\nE01 CAP-1\n")
         return change
 
@@ -169,6 +169,8 @@ class Seams(unittest.TestCase):
         rel = change.relative_to(self.repo)
         self.sh(self.repo, "openspec", "validate", "--all", "--strict")
         self.sh(self.repo, "python3", self.skills / "tnkit-plan/scripts/trace.py", rel)
+        graph = self.sh(self.repo, "python3", self.skills / "tnkit-plan/scripts/graph.py", rel / "tasks.md").stdout
+        self.assertIn("Ready: Task 1\n", graph)
 
         def progress():
             out = self.sh(self.repo, "openspec", "instructions", "apply", "--change", change.name, "--json").stdout
@@ -190,6 +192,24 @@ class Seams(unittest.TestCase):
         self.sh(self.repo, "openspec", "archive", change.name, "--yes")
         self.assertIn("SHALL exit 2", (self.repo / "openspec/specs/run-shape/spec.md").read_text())
         self.sh(self.repo, "openspec", "validate", "--all", "--strict")
+
+    def test_parallel_execution_still_finds_what_it_borrows(self):
+        text = (KIT / "skills/tnkit-execute/SKILL.md").read_text()
+        borrowed = set(re.findall(r"SDD/([\w./-]+\.md|scripts/[\w-]+)", text))
+        self.assertLessEqual({"implementer-prompt.md", "references/final-review.md", "scripts/task-brief"}, borrowed)
+        for name in borrowed:
+            self.assertTrue((self.skills / "subagent-driven-development" / name).is_file(), name)
+        self.assertIn("## Model Selection", (self.skills / "subagent-driven-development/SKILL.md").read_text())
+
+    def test_the_ledger_is_still_found_after_the_archive(self):
+        repo = self.new_repo("ledger")
+        plan = repo / "openspec/changes/a/tasks.md"
+        plan.parent.mkdir(parents=True)
+        plan.write_text("### Task 1: x\n")
+        script = self.skills / "subagent-driven-development/scripts/sdd-workspace"
+        folder = self.sh(repo, "bash", script, plan.relative_to(repo)).stdout
+        shutil.rmtree(plan.parent)
+        self.assertEqual(self.sh(repo, "bash", script, plan.relative_to(repo)).stdout, folder)
 
     def test_lightweight_lesson_mode_still_exists(self):
         skill = self.skills / "ce-compound"

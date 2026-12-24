@@ -21,7 +21,18 @@ Bridges what came before the plan to OpenSpec, and OpenSpec to Superpowers. The 
 
 Stop and report when a PRD, UX or architecture document is not `status: final`, or when an `[ASSUMPTION]` or open question touches this epic. Those are settled with BMAD, not guessed here.
 
-One epic is one change per repository. Split it when parts can ship on their own.
+One epic is one change per repository. A change has one `tasks.md`, however many specs it touches.
+
+Split the work into several changes when a part can ship on its own: its PR alone leaves the default branch working and delivers something that can be checked. A part that cannot is a task, not a change. Plan the first change now and list the others in its proposal, so that a later session finds them:
+
+```markdown
+## Next changes
+
+- `add-month-export`: export the filtered report. Blocked by this change
+- `add-month-email`: monthly email. Blocked by nothing, can be planned now
+```
+
+Plan a blocked change after its blocker is merged: the code it builds on is still moving.
 
 ## 2. Map it
 
@@ -48,7 +59,7 @@ Only when this change adds or redesigns a screen, no `EXPERIENCE.md` covers it, 
 
 Invoke `openspec-propose` with the change name and the mapped content. The `sdd` schema makes it write `tasks.md` through `writing-plans`.
 
-Keep the change as small as the work. A bug fix or a small change is often a few lines of proposal and one task.
+Keep the change as small as the work. A bug fix or a small change is often a few lines of proposal and one task. The schema's instructions for `tasks.md` say how to cut a larger one.
 
 - **Bug fix.** The plan's first step is the test that reproduces the bug. When no spec states the correct behavior, add it as a requirement with the failing case as a scenario. When one already does, nothing in the specs changes: the proposal names that requirement.
 - **Architecture improvement.** Always write `design.md`: the interface of the deepened module, what sits behind it, which callers move, and the alternatives rejected in the grilling. The plan first pins today's behavior with tests at that interface, then moves callers, then deletes what the module replaces.
@@ -72,6 +83,7 @@ Paths are relative to the repository root. `IDs` lists what this change delivers
 
 ```bash
 python3 <this skill's directory>/scripts/trace.py openspec/changes/<change>
+python3 <this skill's directory>/scripts/graph.py openspec/changes/<change>/tasks.md
 openspec validate <change> --strict
 ```
 
@@ -79,12 +91,35 @@ openspec validate <change> --strict
 
 It sees ids only. Reread the epic once for requirements and global invariants that carry no id or are not tied to the epic, and account for each.
 
+`graph.py` fails when a task has no readable `Blocked by`, names a task that does not come before it, or shares a file with a task it could run beside. Its `Widest` is the most tasks that can run at once.
+
 ## 6. Get approval
 
-Show the requirements, the task list, the ids left out, and your recommended execution method with the reason. Stop until the user approves. Then commit the change on the feature branch and execute it.
+Commit the change on the feature branch, so that a new session finds it. Show the requirements, the tasks with what blocks each, the ids left out and the next changes. Then hand over as "Handing over" in `AGENTS.md` says, with all three ways to execute. For example, to a user of Claude Code who writes Vietnamese:
 
-Two workflows do not stop here: a small change, and a bug fix whose correct result is clear and contradicts no spec. Show the same summary in a few lines, commit the change on the feature branch and execute it. Stop after all when planning shows that observable behavior changes in a way the user has not agreed to.
+````markdown
+Kế hoạch `add-month-filter` đã xong, commit ở nhánh `feat/month-filter`. 9 task, chạy cùng lúc được tối đa 4.
+
+Trả lời `duyệt` để t chạy tiếp ở đây theo cách khuyên dùng, hoặc dán một lệnh vào session mới (dán lệnh nghĩa là đã duyệt):
+
+**Khuyên dùng**: 4 bộ lọc độc lập nhau, làm song song nhanh hơn
+```text
+/tnkit-execute add-month-filter
+```
+Một agent làm tuần tự, rẻ nhất, nhưng plan này dài nên các task cuối dễ bị loãng context
+```text
+/executing-plans làm change add-month-filter
+```
+Mỗi task một agent và một lượt review, kỹ nhất và tốn nhất
+```text
+/subagent-driven-development làm change add-month-filter
+```
+````
+
+Stop until the user approves or changes something. After a change, run the checks of section 5 and commit again.
+
+Two workflows do not stop here: a small change, and a bug fix whose correct result is clear and contradicts no spec. Show the same summary in a few lines and execute with `executing-plans`. Stop after all when planning shows that observable behavior changes in a way the user has not agreed to.
 
 ## When the source changes later
 
-Use `openspec-update-change`: remap only the ids that changed, rerun both checks, and ask for approval again when a requirement changed.
+Use `openspec-update-change`: remap only the ids that changed, rerun the checks of section 5, and ask for approval again when a requirement changed.

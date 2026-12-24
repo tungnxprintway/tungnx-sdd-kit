@@ -98,8 +98,10 @@ Khi cần sửa, `/tnkit-start` đề xuất workflow như sau, rồi chờ bạ
 **Xương sống của mọi workflow là spec**, luôn đủ 3 bước này:
 
 ```text
-/tnkit-plan  →  /executing-plans  →  /tnkit-finish
+/tnkit-plan  →  code (chọn 1 trong 3 cách chạy)  →  /tnkit-finish
 ```
+
+**Xong mỗi bước, agent dừng lại và đưa sẵn lệnh cho bước sau.** Bạn trả lời ngắn để nó làm tiếp ngay, hoặc copy lệnh đó sang session mới. Muốn nó chạy một mạch không dừng thì nói *"chạy hết tới PR"*. Việc nhỏ và bug đã rõ thế nào là đúng thì nó tự chạy một mạch.
 
 Các skill khác tham gia khi cần, và đã cần thì agent **phải** dùng: thêm hay sửa hành vi thì có `test-driven-development` (viết test trước), gặp lỗi lạ thì có `systematic-debugging`, có màn hình thì có bộ skill giao diện... Danh sách đầy đủ nằm trong `AGENTS.md` của từng repo.
 
@@ -141,8 +143,8 @@ Các ví dụ bên dưới viết theo kiểu `/tên-skill`. Phần chữ sau t�
 | 1. Nói yêu cầu | Bạn | `/tnkit-plan <yêu cầu>` |
 | 2. Viết kế hoạch | Agent | |
 | 3. Đọc và duyệt | **Bạn** | `duyệt` |
-| 4. Code, test, review | Agent | (nếu nó dừng: `/executing-plans`) |
-| 5. Mở PR | Agent | (nếu nó dừng: `/tnkit-finish`) |
+| 4. Code, test, review | Agent | Trả lời ở bước 3, hoặc dán lệnh nó đưa vào session mới |
+| 5. Mở PR | Agent | `/tnkit-finish <tên-change>` |
 | 6. Merge | **Bạn** | Trên GitHub |
 
 ### Bước 1: Nói yêu cầu
@@ -188,11 +190,10 @@ Chưa ổn thì nói thẳng, agent sửa rồi hỏi lại:
 Bỏ task 3. Thêm trường hợp tháng không có dữ liệu thì hiện "Chưa có dữ liệu".
 ```
 
-Ổn thì:
+Ổn thì có hai cách:
 
-```text
-duyệt
-```
+- **Làm tiếp ở đây:** trả lời `duyệt`. Agent chạy theo cách nó khuyên dùng.
+- **Làm ở session mới:** copy một trong ba lệnh nó đưa. Dán lệnh nghĩa là bạn đã duyệt. Kế hoạch đã commit nên session mới đọc được.
 
 ### Nếu có màn hình
 
@@ -205,27 +206,36 @@ Agent không được tự sửa `DESIGN.md` hay màu sắc chung. Muốn đổi
 
 ### Bước 4: Agent code
 
-Nó làm lần lượt từng task trên một nhánh riêng: viết test trước, code cho test qua, tick vào `tasks.md`, commit. Hết task thì nó tự review toàn bộ.
+Có 3 cách chạy cùng một kế hoạch. Agent luôn đưa đủ ba lệnh và nói nên dùng cách nào:
 
-Bạn không cần ngồi canh. Nó chỉ dừng khi gặp việc nguy hiểm hoặc kế hoạch sai nặng.
+| Lệnh | Cách làm | Hợp khi |
+|---|---|---|
+| `/executing-plans làm change <tên-change>` | Một agent làm lần lượt từng task, review một lần ở cuối. **Rẻ nhất** | Kế hoạch ngắn, hoặc các task dính chặt vào nhau |
+| `/subagent-driven-development làm change <tên-change>` | Mỗi task một agent mới và một lượt review, làm lần lượt. **Kỹ nhất, tốn nhất** | Kế hoạch dài mà task sau cần task trước, hoặc sai thì trả giá đắt |
+| `/tnkit-execute <tên-change>` | Các task độc lập chạy **cùng lúc**, mỗi task một bản copy code riêng (worktree), rồi gộp về nhánh của change. Review một lần ở cuối | Kế hoạch dài, có từ 3 task trở lên chạy được cùng lúc |
 
-Nếu duyệt rồi mà nó không chạy tiếp:
+Cách nào cũng viết test trước, code cho test qua, tick vào `tasks.md` và commit. Bạn không cần ngồi canh. Nó chỉ dừng giữa chừng khi gặp việc nguy hiểm hoặc kế hoạch sai nặng.
 
-```text
-/executing-plans làm change <tên-change>
-```
+Đang làm mà hết phiên thì mở session mới và gõ lại đúng lệnh đó, nó làm tiếp từ task chưa tick, hoặc từ lượt review cuối nếu đã tick hết. Quên đang chạy cách nào thì gõ `/tnkit-help`.
 
 ### Bước 5: Agent mở PR
 
-Nó ghi lại bài học (nếu có), archive change, **chạy lại kiểm tra trên bản cuối**, rồi mở PR. Nếu code xong mà chưa thấy PR:
+Code và review xong, trả lời để nó làm tiếp, hoặc mở session mới:
 
 ```text
-/tnkit-finish
+/tnkit-finish <tên-change>
 ```
+
+Nó ghi lại bài học (nếu có), archive change, **chạy lại kiểm tra trên bản cuối**, rồi mở PR.
 
 ### Bước 6: Bạn merge
 
 Trong PR, xem phần kết quả kiểm tra và phần việc để lại sau. Agent không bao giờ tự merge.
+
+### Kế hoạch to hoặc đụng nhiều spec
+
+- **Một change luôn có một `tasks.md`**, dù đụng bao nhiêu spec. Mỗi task ghi `Blocked by`: phải chờ task nào xong trước. Task nào không phải chờ nhau thì chạy cùng lúc được.
+- **Phần nào ship riêng được thì tách thành change riêng**, mỗi change một PR. Agent ghi các change còn lại vào mục `Next changes` trong `proposal.md`, và nhắc bạn sau khi mở PR.
 
 ---
 
@@ -365,7 +375,7 @@ Xong khi các tài liệu đều ghi `status: final` ở đầu file. Hỏi agen
 
 Có tài liệu UX hay kiến trúc thì đưa luôn đường dẫn của chúng.
 
-Từ đây giống hệt workflow Tính năng, bắt đầu từ bước 2. Xong `E01`, merge, rồi mới làm `E02`. Phần nào đụng 2 repo thì làm ở mỗi repo một change.
+Từ đây giống hệt workflow Tính năng, bắt đầu từ bước 2. `E02` cần `E01` thì merge `E01` xong rồi mới làm; không cần thì làm song song ở session khác được. Phần nào đụng 2 repo thì làm ở mỗi repo một change.
 
 Agent có script kiểm tra không bỏ sót mã yêu cầu nào trong PRD. Yêu cầu viết bằng lời mà không có mã thì script không thấy, nên lúc duyệt bạn vẫn nên đọc lại PRD.
 
@@ -383,7 +393,8 @@ Agent có script kiểm tra không bỏ sót mã yêu cầu nào trong PRD. Yêu
 | Hết phiên, **hôm sau làm tiếp** | `/tnkit-start làm tiếp change <tên-change>` |
 | Quên tên change | Trong terminal: `openspec list` |
 | **Bỏ hẳn** một change | `Bỏ change <tên-change>, xóa thư mục của nó, đừng archive` |
-| Kế hoạch dài, nhiều task độc lập | `/subagent-driven-development`: mỗi task một agent riêng, kỹ hơn nhưng **tốn hơn nhiều** |
+| Kế hoạch dài, nhiều task độc lập | `/tnkit-execute <tên-change>`: chạy song song |
+| Kế hoạch dài, cần thật kỹ | `/subagent-driven-development`: mỗi task một agent và một lượt review, **tốn hơn nhiều** |
 | Có người góp ý trên PR | `/receiving-code-review xử lý góp ý trên PR #45` |
 | Muốn review thêm lần nữa | `/requesting-code-review` |
 | Agent nói "xong" mà bạn không tin | `/verification-before-completion` |
@@ -396,7 +407,7 @@ Agent có script kiểm tra không bỏ sót mã yêu cầu nào trong PRD. Yêu
 
 ### Skill của kit này
 
-Chỉ có 4 skill do kit viết, đều bắt đầu bằng `tnkit-`. Chúng nối các bộ kia lại với nhau, vì các bộ không biết đến nhau.
+Chỉ có 5 skill do kit viết, đều bắt đầu bằng `tnkit-`. Chúng nối các bộ kia lại với nhau, vì các bộ không biết đến nhau.
 
 | Skill | Việc | Gọi skill gốc nào | Từ bộ |
 |---|---|---|---|
@@ -404,6 +415,8 @@ Chỉ có 4 skill do kit viết, đều bắt đầu bằng `tnkit-`. Chúng n�
 | | | `improve-codebase-architecture` khi cải thiện kiến trúc | mattpocock |
 | `/tnkit-plan` | Biến yêu cầu, issue, PRD thành kế hoạch để duyệt | `openspec-propose`, `openspec-update-change` | OpenSpec |
 | | | `writing-plans` | Superpowers |
+| `/tnkit-execute` | Làm kế hoạch đã duyệt, các task độc lập chạy song song | Khuôn giao việc, script và cách review của `subagent-driven-development` | Superpowers |
+| | | `test-driven-development` | Superpowers |
 | `/tnkit-finish` | Bài học, archive, kiểm tra lần cuối, mở PR | `ce-compound` | Compound Engineering |
 | | | `openspec-archive-change` | OpenSpec |
 | | | `verification-before-completion`, `finishing-a-development-branch` | Superpowers |
@@ -413,14 +426,14 @@ Chỉ có 4 skill do kit viết, đều bắt đầu bằng `tnkit-`. Chúng n�
 
 | Skill | Việc | Từ bộ |
 |---|---|---|
-| `/executing-plans` | Làm theo kế hoạch đã duyệt | Superpowers |
+| `/executing-plans` | Làm theo kế hoạch đã duyệt, một agent làm lần lượt | Superpowers |
 | `/systematic-debugging` | Tìm nguyên nhân gốc rồi sửa bug | Superpowers |
 | `/improve-codebase-architecture` | Tìm chỗ code cần tổ chức lại, xuất báo cáo có hình | mattpocock |
 | `/grilling` | Hỏi vặn một kế hoạch hay ý tưởng đến khi rõ hết | mattpocock |
 | `/wait-what` | Giải thích lại câu trả lời vừa rồi cho dễ hiểu | mattpocock |
 | `/validate-data` | Soát số liệu, query, báo cáo trước khi dùng | Anthropic |
 | `/openspec-update-change` | Sửa kế hoạch khi đổi ý | OpenSpec |
-| `/subagent-driven-development` | Làm kế hoạch dài, mỗi task một agent | Superpowers |
+| `/subagent-driven-development` | Làm kế hoạch dài, lần lượt, mỗi task một agent và một lượt review | Superpowers |
 | `/requesting-code-review` | Nhờ review | Superpowers |
 | `/receiving-code-review` | Xử lý góp ý review | Superpowers |
 | `/verification-before-completion` | Bắt agent đưa bằng chứng là đã chạy được | Superpowers |
@@ -512,7 +525,7 @@ Phần này chỉ cần khi muốn nâng phiên bản hoặc sửa chính bộ k
 
 Repo có giao diện web thì thêm [impeccable](https://github.com/pbakaus/impeccable), [Vercel](https://github.com/vercel-labs/agent-skills), [Playwright CLI](https://github.com/microsoft/playwright-cli), [shadcn](https://github.com/shadcn-ui/ui) và [assistant-ui](https://github.com/assistant-ui/skills).
 
-Kit không chứa skill của các bộ này. Nó ghim phiên bản trong `versions.json`, và thêm 4 skill của riêng nó: `tnkit-start`, `tnkit-plan`, `tnkit-finish`, `tnkit-help`.
+Kit không chứa skill của các bộ này. Nó ghim phiên bản trong `versions.json`, và thêm 5 skill của riêng nó: `tnkit-start`, `tnkit-plan`, `tnkit-execute`, `tnkit-finish`, `tnkit-help`. Cách chạy song song của `tnkit-execute` học từ [`implement-spec`](https://github.com/mattpocock/skills/blob/main/skills/engineering/implement-spec/SKILL.md) của Matt Pocock.
 
 ### Khi các bộ ra bản mới
 
@@ -536,7 +549,8 @@ Test hỏng nghĩa là bản mới làm gãy chỗ nối: sửa `overlay/` hoặ
 | Luật chung cho các repo | `templates/agents-repo.md` |
 | Định dạng `tasks.md` | `overlay/`, rồi chạy `sdd-kit upstream bump`. Không sửa tay `openspec-schema/` |
 | Thêm, bớt skill | Danh sách `skills` trong `versions.json` |
-| Cách chọn workflow, lập kế hoạch, kết thúc | `skills/` |
+| Cách chọn workflow, lập kế hoạch, chạy song song, kết thúc | `skills/` |
+| Cách đưa lệnh cho bước sau, khi nào khuyên dùng cách chạy nào | `templates/agents-repo.md` |
 
 Luật riêng của một repo để ở `AGENTS.md` của repo đó, ngoài khối `sdd-kit`. Không đưa nội dung nội bộ hay PRD vào kit.
 

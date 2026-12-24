@@ -10,8 +10,9 @@ Bridges Superpowers to Compound Engineering and back to OpenSpec. The order matt
 ## 1. Preconditions
 
 - On a feature branch, not the default branch.
-- The OpenSpec change exists, every step in its `tasks.md` is ticked, and the final review has no open Critical or Important finding. No change means the work skipped `tnkit-plan`: write the change now, from what the diff really does, before going on.
-- Keep the rulings and deferred items from the execution report. Superpowers deletes its ledger after a clean review, so they go in the PR body now or are lost.
+- The OpenSpec change exists, and every step in its `tasks.md` is ticked. No change means the work skipped `tnkit-plan`: write the change now, from what the diff really does, before going on.
+- The final review has no open Critical or Important finding. The proof is `Final review: clean at <SHA>` in the ledger, or the execution report in this conversation; ticked steps are not. Without either, go back to the execute skill on the ledger's `Mode:` line for its final review; with no ledger at all, use `requesting-code-review` on the whole branch. When code changed after that SHA, have that diff reviewed too.
+- Collect the rulings and deferred items for the PR body: every `Ruling:` and `deferred` line of the ledger, `progress.md` in the folder that `bash ../subagent-driven-development/scripts/sdd-workspace openspec/changes/<change>/tasks.md` prints. The script's path is relative to this skill's directory; run it from the repository root. Without a ledger, take them from the execution report in this conversation; without either, say in the PR that they are not known.
 
 ## 2. Look at the screen
 
@@ -50,4 +51,9 @@ Use `verification-before-completion`: report the commands and results you saw. A
 
 Use `finishing-a-development-branch` and take its push-and-PR option without offering the others. Follow the repository's PR template. The body names the change, the evidence from step 5, the lesson if any, and the deferred items.
 
-Do not merge. Report the PR link, the results, and what the user still has to decide.
+Once the PR is open, delete the ledger's folder from step 1, unless more PRs of the same change follow.
+
+Do not merge. Report the PR link, the results, and what the user still has to decide. Then hand over as "Handing over" in `AGENTS.md` says. The user merges; give the commands for what may follow:
+
+- Review comments: `receiving-code-review` with the PR number.
+- `## Next changes` in the archived proposal, or the next epic of the PRD: `tnkit-plan` with its name, what it delivers and, for an epic, the PRD path. Say whether it must wait for this merge.

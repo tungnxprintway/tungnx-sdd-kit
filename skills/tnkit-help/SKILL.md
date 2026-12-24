@@ -13,6 +13,7 @@ Skip this for a question about the skills themselves.
 
 - `git status -sb` and the current branch.
 - `openspec list`, then for the change in question `openspec instructions apply --change <name> --json`: `progress` counts the ticked steps.
+- When steps are ticked, the change's ledger: the `.superpowers/sdd/*/progress.md` whose first line names its `tasks.md`. `Mode:` is the execute skill it was started with, `Final review: clean at <SHA>` says the review is done.
 - `gh pr view --json number,state,url` for the current branch. No PR is a normal answer.
 
 ## 2. Find the next step
@@ -29,17 +30,18 @@ Skip this for a question about the skills themselves.
 | PRD final, no change for the epic | `tnkit-plan <path> E01` |
 | Code hard to change or test, no single bug | `tnkit-start improve the architecture of <area>` |
 | Root cause of a bug proven, no change yet | `tnkit-plan` |
-| Change exists, not approved | The user reads `spec.md` and `tasks.md`, then approves or names what to fix |
-| Approved, steps unticked | `executing-plans` |
+| Change exists, no step ticked | The user reads `spec.md` and `tasks.md`, then names what to fix or runs one of the three execute commands |
+| Some steps ticked, or all ticked but no clean final review in the ledger | The execute skill on the ledger's `Mode:` line, `executing-plans` when there is none. It resumes where it stopped, the final review included |
 | Requirement changed midway | `openspec-update-change` |
-| Every step ticked, no PR | `tnkit-finish` |
+| Every step ticked, final review clean, no PR | `tnkit-finish <change>` |
 | A screen should be checked or judged on its own | `web-design-guidelines`, `impeccable critique` |
 | PR open with review comments | `receiving-code-review` |
 | PR open and green | The user merges |
+| PR merged | The first entry of `## Next changes` in its archived proposal, or the next epic: `tnkit-plan` |
 
 Before you say what a skill does or compare two skills, read their `SKILL.md`. This table only points.
 
-`executing-plans` works in one session and is the default. `subagent-driven-development` uses a fresh agent per task: more careful, much more expensive, for long plans with independent tasks.
+When the next step is executing, run `python3 ../tnkit-plan/scripts/graph.py openspec/changes/<change>/tasks.md`, relative to this skill's directory, and recommend one way from the table of execute skills in `AGENTS.md`. Give all three commands.
 
 ## 3. Answer
 
@@ -49,4 +51,4 @@ In the user's language, at most a few lines:
 2. The one thing to type or do next, in a code block.
 3. Why, in one sentence. Name an alternative only when it is a real choice.
 
-Call a workflow by its name, never by a letter or number: Feature (Tính năng), Bug fix (Sửa bug), Small change (Việc nhỏ), Architecture improvement (Cải thiện kiến trúc), Large work (Việc lớn). Write commands the way the current agent accepts them: `/skill:<name>` in omp, `$<name>` in Codex, `/<name>` elsewhere.
+Write the command so that it also works in a new session, as "Handing over" in `AGENTS.md` says. Call a workflow by its name, never by a letter or number: Feature (Tính năng), Bug fix (Sửa bug), Small change (Việc nhỏ), Architecture improvement (Cải thiện kiến trúc), Large work (Việc lớn).

@@ -213,12 +213,30 @@ artifacts:
       - Every step is `- [ ] **Step K: <action>**`. OpenSpec counts progress by it.
         Only `- [x]` reads as done. Use checkboxes for steps only.
       - `**Spec:**` names this change's directory.
+      - Right under each task heading, `**Blocked by:** none` or
+        `**Blocked by:** Task 1, Task 3`.
+
+      How to cut the tasks:
+      - A task is a vertical slice: it goes through every layer it needs and ends
+        with behavior its own tests can check. Not one task per layer.
+      - A task fits one fresh context: an agent with only its brief, the files it
+        names and this change can finish it.
+      - Work that makes the rest easier, such as a refactor or a shared type, comes first.
+      - `Blocked by` lists the earlier tasks that must land first: this task uses
+        what they produce, or edits a file they edit. A reason may follow in
+        parentheses. Add no edge just because of the order on the page: tasks
+        without one between them may run at the same time.
+      - A mechanical change that touches callers everywhere, such as renaming a
+        column, is cut as expand, migrate, contract. One task adds the new form
+        beside the old. Then one task per package or folder moves its callers, each
+        blocked by the first. A last task, blocked by all of those, deletes the old
+        form. Tests pass after every task.
 
       Differences from the skill's defaults:
       - Save to this artifact's path, never to docs/superpowers/plans/.
       - Archiving and opening the PR are not tasks. `tnkit-finish` does them.
-      - Do not offer an execution choice yet. The plan is approved together with
-        the rest of the change.
+      - Do not offer an execution choice here. `tnkit-plan` does, when it asks for
+        approval of the whole change.
     requires:
       - specs
       - design
@@ -227,7 +245,8 @@ apply:
   requires: [ tasks ]
   tracks: tasks.md
   instruction: |
-    Execute tasks.md with the `executing-plans` skill, or with
-    `subagent-driven-development` when the user chose it. After a task's
-    verification passes, tick its steps in tasks.md and commit that with the task.
-    When every step is ticked and the final review is clean, use `tnkit-finish`.
+    Execute tasks.md with the skill the user chose: `executing-plans`,
+    `subagent-driven-development` or `tnkit-execute`. Without a choice, use
+    `executing-plans`. After a task's verification passes, tick its steps in
+    tasks.md and commit that with the task. When every step is ticked and the
+    final review is clean, hand over to `tnkit-finish`.

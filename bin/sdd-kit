@@ -25,9 +25,9 @@ from prompts import Option
 KIT = Path(__file__).resolve().parent.parent
 VERSIONS = KIT / "versions.json"
 KIT_REPO = "tungnxprintway/tungnx-sdd-kit"
-KIT_SKILLS = ["tnkit-start", "tnkit-plan", "tnkit-finish", "tnkit-help"]
+KIT_SKILLS = ["tnkit-start", "tnkit-plan", "tnkit-execute", "tnkit-finish", "tnkit-help"]
 # Former name -> current name. Setup replaces a former one wherever this kit installed it.
-RENAMED = {f"sdd-{name.removeprefix('tnkit-')}": name for name in KIT_SKILLS}
+RENAMED = {f"sdd-{name}": f"tnkit-{name}" for name in ("start", "plan", "finish", "help")}
 # `universal` is .agents/skills. omp, Codex, OpenCode, Antigravity CLI and most others read it,
 # so it is always installed; the remaining agents get links to it.
 BASE_AGENT = "universal"
