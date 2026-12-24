@@ -7,14 +7,15 @@ Bộ kit giúp agent (Claude Code, omp, Hermes, Antigravity...) làm việc có 
 1. [Cài đặt](#1-cài-đặt)
 2. [Hiểu trong 1 phút](#2-hiểu-trong-1-phút)
 3. [Cách gọi skill bằng `/`](#3-cách-gọi-skill-bằng-)
-4. [Workflow A: Thêm hoặc đổi tính năng](#4-workflow-a-thêm-hoặc-đổi-tính-năng) (dùng nhiều nhất)
-5. [Workflow B: Sửa bug](#5-workflow-b-sửa-bug)
-6. [Workflow C: Việc nhỏ, không đổi hành vi](#6-workflow-c-việc-nhỏ-không-đổi-hành-vi)
-7. [Workflow D: Việc lớn hoặc còn mơ hồ](#7-workflow-d-việc-lớn-hoặc-còn-mơ-hồ)
-8. [Tình huống hay gặp giữa chừng](#8-tình-huống-hay-gặp-giữa-chừng)
-9. [Tra cứu: tất cả skill](#9-tra-cứu-tất-cả-skill)
-10. [Tra cứu: lệnh trên terminal](#10-tra-cứu-lệnh-trên-terminal)
-11. [Bảo trì kit](#11-bảo-trì-kit)
+4. [Workflow Tính năng](#4-workflow-tính-năng) (dùng nhiều nhất)
+5. [Workflow Sửa bug](#5-workflow-sửa-bug)
+6. [Workflow Việc nhỏ](#6-workflow-việc-nhỏ)
+7. [Workflow Cải thiện kiến trúc](#7-workflow-cải-thiện-kiến-trúc)
+8. [Workflow Việc lớn](#8-workflow-việc-lớn)
+9. [Tình huống hay gặp giữa chừng](#9-tình-huống-hay-gặp-giữa-chừng)
+10. [Tra cứu: tất cả skill](#10-tra-cứu-tất-cả-skill)
+11. [Tra cứu: lệnh trên terminal](#11-tra-cứu-lệnh-trên-terminal)
+12. [Bảo trì kit](#12-bảo-trì-kit)
 
 ---
 
@@ -44,6 +45,8 @@ Cài xong:
 1. Commit các file mới trong repo (đừng lo thư mục skill và `_bmad/`, git đã bỏ qua): `skills-lock.json`, `openspec/`, `AGENTS.md`, `CLAUDE.md`, `.gitignore`.
 2. **Mở phiên agent mới.** Phiên đang mở có thể chưa thấy skill.
 
+**Đang dùng bản cũ, skill tên `sdd-*`?** Chạy lại `setup` một lần, kit tự thay bằng `tnkit-*`.
+
 ---
 
 ## 2. Hiểu trong 1 phút
@@ -53,13 +56,23 @@ Có hai nơi để gõ, đừng nhầm:
 | Nơi | Gõ gì | Khi nào |
 |---|---|---|
 | **Terminal** | `sdd-kit` | Cài, cập nhật, gỡ. Rất ít khi dùng |
-| **Khung chat với agent** | `/sdd-start`, `/sdd-plan`... | Hằng ngày |
+| **Khung chat với agent** | `/tnkit-start`, `/tnkit-plan`... | Hằng ngày |
 
-Với mỗi việc, bạn chỉ làm 3 thứ:
+**Chỉ hỏi hoặc check data?** Không cần workflow, gõ `/tnkit-start` rồi hỏi, agent trả lời luôn:
+
+```text
+/tnkit-start doanh thu hôm qua theo từng xưởng là bao nhiêu?
+/tnkit-start vì sao đơn 12345 đang ở trạng thái chờ?
+```
+
+Lúc này nó chỉ đọc: không sửa file, không tạo change, không mở PR. Số liệu phải kèm câu query, nguồn và thời điểm. Nếu thấy lỗi, nó báo nguyên nhân rồi hỏi bạn có muốn sửa không.
+
+**Cần sửa gì đó trong repo?** Bạn chỉ làm 4 thứ:
 
 ```mermaid
 flowchart LR
-  A["Bạn: nói yêu cầu"] --> B["Agent: viết kế hoạch"]
+  A["Bạn: nói yêu cầu"] --> W["Bạn: chốt workflow"]
+  W --> B["Agent: viết kế hoạch"]
   B --> C["Bạn: duyệt"]
   C --> D["Agent: code, test, mở PR"]
   D --> E["Bạn: merge PR"]
@@ -69,19 +82,28 @@ flowchart LR
 
 | Lệnh | Để | Ví dụ |
 |---|---|---|
-| `/sdd-start` | **Giao việc**. Nó tự chọn workflow rồi làm luôn | `/sdd-start thêm bộ lọc theo tháng` |
-| `/sdd-help` | **Hỏi**. Nó xem bạn đang ở đâu, chỉ lệnh tiếp theo, không tự làm gì | `/sdd-help giờ làm gì tiếp?` |
+| `/tnkit-start` | **Nhờ mọi việc**. Chỉ hỏi thì trả lời luôn; cần sửa thì đề xuất workflow, bạn chốt, rồi nó làm | `/tnkit-start thêm bộ lọc theo tháng` |
+| `/tnkit-help` | **Không biết gõ gì tiếp**. Nó xem bạn đang ở đâu, chỉ lệnh tiếp theo, không tự làm gì | `/tnkit-help giờ làm gì tiếp?` |
 
-`/sdd-start` chọn workflow như sau:
+Khi cần sửa, `/tnkit-start` đề xuất workflow như sau, rồi chờ bạn chốt:
 
-| Việc của bạn | Workflow | Có phải duyệt? | Các skill được dùng, theo thứ tự |
+| Việc của bạn | Workflow | Trước khi lập kế hoạch | Có phải duyệt kế hoạch? |
 |---|---|---|---|
-| Người dùng sẽ thấy khác đi | **A: Tính năng** | **Có** | `sdd-plan` → bạn duyệt → `executing-plans` → `sdd-finish` |
-| Có thứ đang chạy sai | **B: Sửa bug** | Không, nếu đã rõ thế nào là đúng | `systematic-debugging` → `sdd-finish` |
-| Không ai thấy khác gì | **C: Việc nhỏ** | Không | Làm luôn → `sdd-finish` |
-| Quá lớn, mơ hồ, nhiều repo | **D: Việc lớn** | **Có**, từng phần | Các skill BMAD → rồi mỗi phần là một lần A |
+| Người dùng sẽ thấy khác đi | **Tính năng** | | **Có** |
+| Có thứ đang chạy sai | **Sửa bug** | `systematic-debugging` tìm nguyên nhân gốc | Không, nếu đã rõ thế nào là đúng |
+| Không ai thấy khác gì: đổi tên, sửa tài liệu, nâng version | **Việc nhỏ** | | Không |
+| Không ai thấy khác gì, nhưng code khó sửa, khó test | **Cải thiện kiến trúc** | `improve-codebase-architecture` tìm chỗ cần sửa, bạn chọn một | **Có** |
+| Quá lớn, mơ hồ, nhiều repo | **Việc lớn** | Các skill BMAD | **Có**, từng phần |
 
-Nó chọn sai thì nói thẳng: *"đây là bug, làm theo B"*.
+**Xương sống của mọi workflow là spec**, luôn đủ 3 bước này:
+
+```text
+/tnkit-plan  →  /executing-plans  →  /tnkit-finish
+```
+
+Các skill khác tham gia khi cần, và đã cần thì agent **phải** dùng: thêm hay sửa hành vi thì có `test-driven-development` (viết test trước), gặp lỗi lạ thì có `systematic-debugging`, có màn hình thì có bộ skill giao diện... Danh sách đầy đủ nằm trong `AGENTS.md` của từng repo.
+
+Muốn khỏi bị hỏi thì nói luôn tên workflow trong yêu cầu: *"làm theo workflow Sửa bug"*.
 
 Bốn chữ sẽ gặp thường xuyên:
 
@@ -98,17 +120,17 @@ Bốn chữ sẽ gặp thường xuyên:
 
 | Agent | Gõ | Ví dụ |
 |---|---|---|
-| Claude Code, Antigravity, Hermes | `/tên-skill` | `/sdd-start thêm bộ lọc theo tháng` |
-| **omp** | `/skill:tên-skill` | `/skill:sdd-start thêm bộ lọc theo tháng` |
-| Codex | `$tên-skill` | `$sdd-start thêm bộ lọc theo tháng` |
+| Claude Code, Antigravity, Hermes | `/tên-skill` | `/tnkit-start thêm bộ lọc theo tháng` |
+| **omp** | `/skill:tên-skill` | `/skill:tnkit-start thêm bộ lọc theo tháng` |
+| Codex | `$tên-skill` | `$tnkit-start thêm bộ lọc theo tháng` |
 
-> **Dùng omp thì chú ý:** gõ `/sdd-start` sẽ không nạp skill. Phải là `/skill:sdd-start`.
+> **Dùng omp thì chú ý:** gõ `/tnkit-start` sẽ không nạp skill. Phải là `/skill:tnkit-start`.
 
 Các ví dụ bên dưới viết theo kiểu `/tên-skill`. Phần chữ sau tên skill là yêu cầu của bạn, viết tiếng Việt bình thường.
 
 ---
 
-## 4. Workflow A: Thêm hoặc đổi tính năng
+## 4. Workflow Tính năng
 
 **Dùng khi:** kết quả người dùng nhìn thấy sẽ khác đi. Ví dụ thêm bộ lọc, đổi cách tính một chỉ số, thêm cột, đổi API, đổi lịch chạy.
 
@@ -116,24 +138,24 @@ Các ví dụ bên dưới viết theo kiểu `/tên-skill`. Phần chữ sau t�
 
 | Bước | Ai làm | Gõ gì |
 |---|---|---|
-| 1. Nói yêu cầu | Bạn | `/sdd-plan <yêu cầu>` |
+| 1. Nói yêu cầu | Bạn | `/tnkit-plan <yêu cầu>` |
 | 2. Viết kế hoạch | Agent | |
 | 3. Đọc và duyệt | **Bạn** | `duyệt` |
 | 4. Code, test, review | Agent | (nếu nó dừng: `/executing-plans`) |
-| 5. Mở PR | Agent | (nếu nó dừng: `/sdd-finish`) |
+| 5. Mở PR | Agent | (nếu nó dừng: `/tnkit-finish`) |
 | 6. Merge | **Bạn** | Trên GitHub |
 
 ### Bước 1: Nói yêu cầu
 
 ```text
-/sdd-plan thêm bộ lọc theo tháng vào trang báo cáo.
+/tnkit-plan thêm bộ lọc theo tháng vào trang báo cáo.
 Mặc định là tháng hiện tại. Phải giữ lựa chọn khi tải lại trang.
 ```
 
 Có sẵn GitHub issue thì chỉ cần:
 
 ```text
-/sdd-plan #123
+/tnkit-plan #123
 ```
 
 Yêu cầu tốt trả lời được 3 câu: **muốn gì**, **hiểu là xong khi nào**, **không được làm hỏng cái gì**. Thiếu chỗ nào quan trọng, agent sẽ hỏi lại.
@@ -198,7 +220,7 @@ Nếu duyệt rồi mà nó không chạy tiếp:
 Nó ghi lại bài học (nếu có), archive change, **chạy lại kiểm tra trên bản cuối**, rồi mở PR. Nếu code xong mà chưa thấy PR:
 
 ```text
-/sdd-finish
+/tnkit-finish
 ```
 
 ### Bước 6: Bạn merge
@@ -207,7 +229,7 @@ Trong PR, xem phần kết quả kiểm tra và phần việc để lại sau. A
 
 ---
 
-## 5. Workflow B: Sửa bug
+## 5. Workflow Sửa bug
 
 **Dùng khi:** có thứ đang chạy sai, báo lỗi, test hỏng, số liệu lệch.
 
@@ -228,53 +250,78 @@ Nó tái hiện lỗi và tìm nguyên nhân **trước khi sửa**. Nếu thấ
 Dừng lại. Nguyên nhân gốc là gì, bằng chứng đâu?
 ```
 
-### Bước 3: Agent sửa
+### Bước 3: Agent lập kế hoạch rồi sửa
 
-Nó viết một test tái hiện lỗi, rồi sửa cho test qua. Test đó giữ lại để lỗi không quay lại.
+Nó tạo một change nhỏ bằng `/tnkit-plan`: nguyên nhân gốc, thế nào là đúng, và bước đầu tiên luôn là viết test tái hiện lỗi. Spec chưa ghi hành vi đúng thì bổ sung vào spec. Sau đó nó sửa cho test qua và giữ test đó lại để lỗi không quay lại.
 
 **Có phải duyệt không?**
 
 | Tình huống | Agent làm gì |
 |---|---|
-| Rõ ràng thế nào là đúng (doanh thu đang hiện bằng 0) | Sửa luôn |
-| Có nhiều cách hiểu thế nào là đúng (đơn hủy có tính vào doanh thu không?) | `/sdd-plan`, **chờ bạn duyệt** |
-| Muốn sửa thì phải đổi điều đã ghi trong spec | `/sdd-plan`, **chờ bạn duyệt** |
+| Rõ ràng thế nào là đúng (doanh thu đang hiện bằng 0) | Tóm tắt kế hoạch rồi sửa luôn |
+| Có nhiều cách hiểu thế nào là đúng (đơn hủy có tính vào doanh thu không?) | **Chờ bạn duyệt** kế hoạch |
+| Muốn sửa thì phải đổi điều đã ghi trong spec | **Chờ bạn duyệt** kế hoạch |
 
 ### Bước 4: Kết thúc
 
 ```text
-/sdd-finish
+/tnkit-finish
 ```
 
 Nếu nguyên nhân khác với điều mọi người vẫn nghĩ, bài học được lưu vào `docs/solutions/`. Lần sau agent đọc lại trước khi làm.
 
 ---
 
-## 6. Workflow C: Việc nhỏ, không đổi hành vi
+## 6. Workflow Việc nhỏ
 
-**Dùng khi:** dọn code, đổi tên, sửa tài liệu, nâng version. Người dùng không thấy gì khác.
-
-Không cần kế hoạch, nói thẳng:
+**Dùng khi:** đổi tên, sửa tài liệu, nâng version, dọn code trong một chỗ. Người dùng không thấy gì khác.
 
 ```text
-Tách file report.py thành 2 file, không đổi hành vi.
+/tnkit-start đổi tên biến o thành order trong report.py, làm theo workflow Việc nhỏ
 ```
 
-Xong thì:
+Agent vẫn tạo một change, nhưng rất ngắn: vài dòng lý do, thường chỉ một task, và ghi rõ là không đổi spec. Bạn không phải duyệt, nó làm luôn rồi mở PR.
 
-```text
-/sdd-finish
-```
-
-**Phân vân giữa A và C?** Hỏi: *"Người dùng hoặc hệ thống khác có thấy khác đi không?"* Có thì A, không thì C.
+**Phân vân giữa Việc nhỏ và Tính năng?** Hỏi: *"Người dùng hoặc hệ thống khác có thấy khác đi không?"* Có thì là Tính năng.
 
 ---
 
-## 7. Workflow D: Việc lớn hoặc còn mơ hồ
+## 7. Workflow Cải thiện kiến trúc
+
+**Dùng khi:** code vẫn chạy đúng nhưng khó sửa, khó test, hoặc muốn hiểu một việc phải mở quá nhiều file. Kết quả người dùng thấy không đổi.
+
+### Bước 1: Nói chỗ cần xem
+
+```text
+/tnkit-start cải thiện kiến trúc phần phân quyền
+```
+
+Không nói chỗ nào thì agent tự tìm trong những phần hay bị sửa gần đây.
+
+### Bước 2: Chọn một đề xuất
+
+Agent đọc code bằng `/improve-codebase-architecture`, rồi mở một báo cáo HTML trong trình duyệt. Mỗi đề xuất có vấn đề, cách sửa, hình trước và sau, và mức nên làm. Báo cáo nằm ở thư mục tạm, không vào repo.
+
+Bạn chọn **một** đề xuất. Mỗi đề xuất là một change riêng.
+
+### Bước 3: Trả lời câu hỏi
+
+Agent hỏi kỹ về đề xuất đó theo từng vòng, câu nào cũng có gợi ý sẵn. Đồng ý hết thì trả lời `yes hết`. Thuật ngữ mới được ghi vào glossary, quyết định khó đảo ngược thì ghi thành ADR.
+
+### Bước 4: Duyệt kế hoạch
+
+Từ đây giống workflow Tính năng, bắt đầu từ bước 2. Khi duyệt, xem thêm:
+
+- [ ] Có test giữ nguyên hành vi hiện tại **trước khi** chuyển code không?
+- [ ] Code cũ có được xóa hẳn không, hay để song song hai bản?
+
+---
+
+## 8. Workflow Việc lớn
 
 **Dùng khi:** chưa rõ nên làm gì, việc gồm nhiều phần lớn, hoặc đụng nhiều repo.
 
-Ý tưởng: dùng các skill BMAD để bàn cho rõ và chia thành phần nhỏ, rồi làm từng phần theo Workflow A.
+Ý tưởng: dùng các skill BMAD để bàn cho rõ và chia thành phần nhỏ, rồi làm từng phần theo workflow Tính năng.
 
 ### Bước 1: Mở agent ở đúng chỗ
 
@@ -313,25 +360,25 @@ Xong khi các tài liệu đều ghi `status: final` ở đầu file. Hỏi agen
 ### Bước 4: Làm từng phần trong project
 
 ```text
-/sdd-plan <đường-dẫn>/prd.md E01
+/tnkit-plan <đường-dẫn>/prd.md E01
 ```
 
 Có tài liệu UX hay kiến trúc thì đưa luôn đường dẫn của chúng.
 
-Từ đây giống hệt Workflow A, bắt đầu từ bước 2. Xong `E01`, merge, rồi mới làm `E02`. Phần nào đụng 2 repo thì làm ở mỗi repo một change.
+Từ đây giống hệt workflow Tính năng, bắt đầu từ bước 2. Xong `E01`, merge, rồi mới làm `E02`. Phần nào đụng 2 repo thì làm ở mỗi repo một change.
 
 Agent có script kiểm tra không bỏ sót mã yêu cầu nào trong PRD. Yêu cầu viết bằng lời mà không có mã thì script không thấy, nên lúc duyệt bạn vẫn nên đọc lại PRD.
 
 ---
 
-## 8. Tình huống hay gặp giữa chừng
+## 9. Tình huống hay gặp giữa chừng
 
 | Tình huống | Làm gì |
 |---|---|
-| **Không biết làm gì tiếp** | `/sdd-help giờ làm gì tiếp?` |
-| Agent lao vào code, không lập kế hoạch | `Dừng lại, dùng /sdd-start` |
+| **Không biết làm gì tiếp** | `/tnkit-help giờ làm gì tiếp?` |
+| Agent lao vào code, không lập kế hoạch | `Dừng lại, dùng /tnkit-start` |
 | Đang làm thì **đổi ý** | `/openspec-update-change đổi thành...`, rồi duyệt lại |
-| Hết phiên, **hôm sau làm tiếp** | `/sdd-start làm tiếp change <tên-change>` |
+| Hết phiên, **hôm sau làm tiếp** | `/tnkit-start làm tiếp change <tên-change>` |
 | Quên tên change | Trong terminal: `openspec list` |
 | **Bỏ hẳn** một change | `Bỏ change <tên-change>, xóa thư mục của nó, đừng archive` |
 | Kế hoạch dài, nhiều task độc lập | `/subagent-driven-development`: mỗi task một agent riêng, kỹ hơn nhưng **tốn hơn nhiều** |
@@ -343,21 +390,22 @@ Agent có script kiểm tra không bỏ sót mã yêu cầu nào trong PRD. Yêu
 
 ---
 
-## 9. Tra cứu: tất cả skill
+## 10. Tra cứu: tất cả skill
 
 ### Skill của kit này
 
-Chỉ có 4 skill do kit viết, đều bắt đầu bằng `sdd-`. Chúng nối các bộ kia lại với nhau, vì các bộ không biết đến nhau.
+Chỉ có 4 skill do kit viết, đều bắt đầu bằng `tnkit-`. Chúng nối các bộ kia lại với nhau, vì các bộ không biết đến nhau.
 
 | Skill | Việc | Gọi skill gốc nào | Từ bộ |
 |---|---|---|---|
-| `/sdd-start` | Chọn workflow | `systematic-debugging` khi là bug | Superpowers |
-| `/sdd-plan` | Biến yêu cầu, issue, PRD thành kế hoạch để duyệt | `openspec-propose`, `openspec-update-change` | OpenSpec |
+| `/tnkit-start` | Trả lời câu hỏi, hoặc đề xuất workflow để bạn chốt | `systematic-debugging` khi là bug | Superpowers |
+| | | `improve-codebase-architecture` khi cải thiện kiến trúc | mattpocock |
+| `/tnkit-plan` | Biến yêu cầu, issue, PRD thành kế hoạch để duyệt | `openspec-propose`, `openspec-update-change` | OpenSpec |
 | | | `writing-plans` | Superpowers |
-| `/sdd-finish` | Bài học, archive, kiểm tra lần cuối, mở PR | `ce-compound` | Compound Engineering |
+| `/tnkit-finish` | Bài học, archive, kiểm tra lần cuối, mở PR | `ce-compound` | Compound Engineering |
 | | | `openspec-archive-change` | OpenSpec |
 | | | `verification-before-completion`, `finishing-a-development-branch` | Superpowers |
-| `/sdd-help` | Trả lời "giờ làm gì tiếp", "nên dùng skill nào" | Không gọi skill nào | |
+| `/tnkit-help` | Trả lời "giờ làm gì tiếp", "nên dùng skill nào" | Không gọi skill nào | |
 
 ### Skill gốc bạn có thể gõ
 
@@ -365,6 +413,8 @@ Chỉ có 4 skill do kit viết, đều bắt đầu bằng `sdd-`. Chúng nối
 |---|---|---|
 | `/executing-plans` | Làm theo kế hoạch đã duyệt | Superpowers |
 | `/systematic-debugging` | Tìm nguyên nhân gốc rồi sửa bug | Superpowers |
+| `/improve-codebase-architecture` | Tìm chỗ code cần tổ chức lại, xuất báo cáo có hình | mattpocock |
+| `/grilling` | Hỏi vặn một kế hoạch hay ý tưởng đến khi rõ hết | mattpocock |
 | `/openspec-update-change` | Sửa kế hoạch khi đổi ý | OpenSpec |
 | `/subagent-driven-development` | Làm kế hoạch dài, mỗi task một agent | Superpowers |
 | `/requesting-code-review` | Nhờ review | Superpowers |
@@ -380,6 +430,8 @@ Chỉ có 4 skill do kit viết, đều bắt đầu bằng `sdd-`. Chúng nối
 | `/writing-plans` | Viết `tasks.md` | Superpowers |
 | `/test-driven-development` | Đang code | Superpowers |
 | `/finishing-a-development-branch` | Mở PR | Superpowers |
+| `/codebase-design` | Thiết kế hoặc đổi cách chia module | mattpocock |
+| `/domain-modeling` | Thêm, sửa thuật ngữ trong glossary hoặc ADR | mattpocock |
 
 ### Skill BMAD, cho việc lớn
 
@@ -413,7 +465,7 @@ Các skill chia ticket, code và review code của BMAD cố ý không cài, vì
 
 ---
 
-## 10. Tra cứu: lệnh trên terminal
+## 11. Tra cứu: lệnh trên terminal
 
 **Bạn có thể bỏ qua phần này.** Gõ `sdd-kit` là mở lại đúng menu lúc cài. Các lệnh dưới đây chỉ là cách viết tắt, dành cho ai không muốn bấm menu:
 
@@ -438,7 +490,7 @@ Thêm `--agent <id>` để cài cho agent khác, `--global` để dùng chung ch
 
 ---
 
-## 11. Bảo trì kit
+## 12. Bảo trì kit
 
 Phần này chỉ cần khi muốn nâng phiên bản hoặc sửa chính bộ kit.
 
@@ -450,10 +502,11 @@ Phần này chỉ cần khi muốn nâng phiên bản hoặc sửa chính bộ k
 | [OpenSpec](https://github.com/Fission-AI/OpenSpec) | Change và spec |
 | [Superpowers](https://github.com/obra/superpowers) | Lập kế hoạch, code, test, debug, review |
 | [Compound Engineering](https://github.com/EveryInc/compound-engineering-plugin) | Bài học |
+| [mattpocock](https://github.com/mattpocock/skills) | Cải thiện kiến trúc |
 
 Repo có giao diện web thì thêm [impeccable](https://github.com/pbakaus/impeccable), [Vercel](https://github.com/vercel-labs/agent-skills), [Playwright CLI](https://github.com/microsoft/playwright-cli), [shadcn](https://github.com/shadcn-ui/ui) và [assistant-ui](https://github.com/assistant-ui/skills).
 
-Kit không chứa skill của các bộ này. Nó ghim phiên bản trong `versions.json`, và thêm 4 skill của riêng nó: `sdd-start`, `sdd-plan`, `sdd-finish`, `sdd-help`.
+Kit không chứa skill của các bộ này. Nó ghim phiên bản trong `versions.json`, và thêm 4 skill của riêng nó: `tnkit-start`, `tnkit-plan`, `tnkit-finish`, `tnkit-help`.
 
 ### Khi các bộ ra bản mới
 

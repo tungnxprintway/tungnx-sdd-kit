@@ -26,7 +26,7 @@ def load(name: str, path: Path):
 
 sys.path.insert(0, str(KIT / "bin"))
 kit = load("sdd_kit", KIT / "bin/sdd-kit")
-trace = load("trace", KIT / "skills/sdd-plan/scripts/trace.py")
+trace = load("trace", KIT / "skills/tnkit-plan/scripts/trace.py")
 
 
 class Blocks(unittest.TestCase):
@@ -123,6 +123,46 @@ class Ownership(unittest.TestCase):
                 self.quietly(kit.uninstall, [self.root], False)
                 self.assertEqual(self.snapshot(), expected)
                 shutil.rmtree(self.root / "openspec")
+
+    def lock(self, source, kind="github"):
+        names = ("sdd-start", "tnkit-start")
+        self.write({"skills-lock.json": json.dumps({"skills": {n: {"source": source, "sourceType": kind} for n in names}})})
+        return kit.Place(self.root)
+
+    def test_only_skills_from_this_kit_count_as_its_own(self):
+        local = os.path.relpath(KIT, self.root.resolve())
+        for source, kind in (
+            (kit.KIT_REPO, "github"),
+            (f"git@github.com:{kit.KIT_REPO}.git", "git"),
+            (f"https://github.com/{kit.KIT_REPO}.git", "git"),
+            (local, "local"),
+        ):
+            with self.subTest(source):
+                self.assertEqual(self.lock(source, kind).kit_skills(), {"sdd-start", "tnkit-start"})
+        for source, kind in (
+            ("someone/else", "github"),
+            ("git@github.com:someone/tungnx-sdd-kit.git", "git"),
+            (f"https://example.com/{kit.KIT_REPO}", "git"),
+            ("../elsewhere", "local"),
+        ):
+            with self.subTest(source):
+                self.assertEqual(self.lock(source, kind).kit_skills(), set())
+
+    def test_a_namesake_from_elsewhere_is_neither_replaced_nor_removed(self):
+        place = self.lock("someone/else")
+        self.write({".agents/skills/tnkit-start/SKILL.md": "theirs"})
+        before = self.snapshot()
+        with self.assertRaisesRegex(kit.KitError, r"tnkit-start \(từ someone/else\)"):
+            kit.refuse_conflicts(place, kit.load_versions(), set(kit.KIT_SKILLS))
+        self.assertIn("không đụng gì", self.quietly(kit.uninstall, [self.root], False))
+        self.assertIn("tnkit-start: chưa cài", kit.diagnose_skills(place, kit.load_versions()))
+        self.assertEqual(self.snapshot(), before)
+
+    def test_setup_renames_skills_in_an_edited_config(self):
+        self.write({"openspec/config.yaml": "schema: sdd\n# mine: sdd-plan\nrules: use `sdd-plan`\n"})
+        self.connect()
+        text = (self.root / "openspec/config.yaml").read_text()
+        self.assertEqual(text, "schema: sdd\n# mine: sdd-plan\nrules: use `tnkit-plan`\n")
 
     def test_init_refuses_an_openspec_it_did_not_create(self):
         for files in (

@@ -8,7 +8,7 @@ context: |
 
 rules:
   proposal:
-    - "When the change comes from a PRD, architecture document or issue, add a `## Source` section in the format of the `sdd-plan` skill."
+    - "When the change comes from a PRD, architecture document or issue, add a `## Source` section in the format of the `tnkit-plan` skill."
   design:
     - "A decision that outlives this change goes in an ADR; design.md links it."
 

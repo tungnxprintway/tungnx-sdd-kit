@@ -39,6 +39,18 @@
         "ce-compound"
       ]
     },
+    "mattpocock": {
+      "repo": "mattpocock/skills",
+      "tag": "v1.3.2",
+      "commit": "d1478fcb140db0b93c0c8df17bcfd311844749d0",
+      "target": "repo",
+      "skills": [
+        "improve-codebase-architecture",
+        "codebase-design",
+        "grilling",
+        "domain-modeling"
+      ]
+    },
     "bmad": {
       "repo": "bmad-code-org/BMAD-METHOD",
       "tag": "v7.3.0",

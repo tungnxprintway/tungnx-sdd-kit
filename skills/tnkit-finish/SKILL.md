@@ -1,5 +1,5 @@
 ---
-name: sdd-finish
+name: tnkit-finish
 description: Use when implementation is done and reviewed, before opening the pull request. Captures the lesson, archives the OpenSpec change, re-verifies the final diff and opens the PR.
 ---
 
@@ -10,7 +10,7 @@ Bridges Superpowers to Compound Engineering and back to OpenSpec. The order matt
 ## 1. Preconditions
 
 - On a feature branch, not the default branch.
-- A change exists: every step in its `tasks.md` is ticked, and the final review has no open Critical or Important finding.
+- The OpenSpec change exists, every step in its `tasks.md` is ticked, and the final review has no open Critical or Important finding. No change means the work skipped `tnkit-plan`: write the change now, from what the diff really does, before going on.
 - Keep the rulings and deferred items from the execution report. Superpowers deletes its ledger after a clean review, so they go in the PR body now or are lost.
 
 ## 2. Look at the screen
@@ -33,9 +33,9 @@ It may also add a test, a lint rule or a coding standard. Read each one. Keep it
 
 ## 4. Archive
 
-Skip without a change, or when more PRs of the same change follow.
+Skip only when more PRs of the same change follow.
 
-Invoke `openspec-archive-change` and sync the specs. Read the diff of `openspec/specs/`: it must state the behavior that was built, not the behavior that was planned.
+Invoke `openspec-archive-change` and sync the specs. Read the diff of `openspec/specs/`: it must state the behavior that was built, not the behavior that was planned. A change with `skip_specs: true` has no specs to sync; check that the diff really changes no observable behavior.
 
 ## 5. Verify the final diff
 

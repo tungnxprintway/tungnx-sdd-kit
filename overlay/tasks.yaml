@@ -18,7 +18,7 @@
 
       Differences from the skill's defaults:
       - Save to this artifact's path, never to docs/superpowers/plans/.
-      - Archiving and opening the PR are not tasks. `sdd-finish` does them.
+      - Archiving and opening the PR are not tasks. `tnkit-finish` does them.
       - Do not offer an execution choice yet. The plan is approved together with
         the rest of the change.
     requires:
@@ -32,4 +32,4 @@ apply:
     Execute tasks.md with the `executing-plans` skill, or with
     `subagent-driven-development` when the user chose it. After a task's
     verification passes, tick its steps in tasks.md and commit that with the task.
-    When every step is ticked and the final review is clean, use `sdd-finish`.
+    When every step is ticked and the final review is clean, use `tnkit-finish`.

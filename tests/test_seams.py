@@ -168,7 +168,7 @@ class Seams(unittest.TestCase):
         change = self.make_change("guard-run-shape")
         rel = change.relative_to(self.repo)
         self.sh(self.repo, "openspec", "validate", "--all", "--strict")
-        self.sh(self.repo, "python3", self.skills / "sdd-plan/scripts/trace.py", rel)
+        self.sh(self.repo, "python3", self.skills / "tnkit-plan/scripts/trace.py", rel)
 
         def progress():
             out = self.sh(self.repo, "openspec", "instructions", "apply", "--change", change.name, "--json").stdout
@@ -200,6 +200,32 @@ class Seams(unittest.TestCase):
 
     def test_finishing_still_offers_a_pull_request(self):
         self.assertRegex((self.skills / "finishing-a-development-branch/SKILL.md").read_text(), r"(?i)pull request")
+
+    def test_architecture_skill_still_calls_only_installed_skills(self):
+        skill = self.skills / "improve-codebase-architecture"
+        called = set(re.findall(r'"([a-z-]+)"', " ".join(re.findall(r"Skill tool[^.\n]*", (skill / "SKILL.md").read_text()))))
+        self.assertEqual(called, {"codebase-design", "grilling", "domain-modeling"})
+        for name in called:
+            self.assertTrue((self.skills / name / "SKILL.md").is_file(), name)
+        # tnkit-start tells the agent to replace this setting.
+        self.assertIn('securityLevel: "loose"', (skill / "HTML-REPORT.md").read_text())
+
+    def test_change_without_new_behavior_goes_through_the_backbone(self):
+        name = "rename-variable"
+        change = self.repo / "openspec/changes" / name
+        self.sh(self.repo, "openspec", "new", "change", name)
+        with (change / ".openspec.yaml").open("a") as file:
+            file.write("skip_specs: true\n")
+        (change / "proposal.md").write_text(
+            "# Proposal\n\n## Why\n\nThe name hides what the variable holds, which slows down readers.\n\n"
+            "## What Changes\n\n- Rename it.\n\n## Capabilities\n\n### New Capabilities\n\n"
+            "### Modified Capabilities\n\n## Impact\n\nOne file.\n"
+        )
+        plan = (self.repo / "openspec/schemas/sdd/templates/tasks.md").read_text()
+        (change / "tasks.md").write_text(plan.replace("- [ ] **", "- [x] **"))
+        self.sh(self.repo, "openspec", "validate", name, "--strict")
+        self.sh(self.repo, "openspec", "archive", name, "--yes")
+        self.assertFalse(change.exists())
 
     def test_doctor_reinstall_and_local_edits(self):
         self.assertIn("khớp với kit", self.kit("doctor", self.repo).stdout)
@@ -244,6 +270,20 @@ class Seams(unittest.TestCase):
         self.assertEqual(locked["writing-plans"]["commit"], VERSIONS["sources"]["superpowers"]["commit"])
         self.assertIn("webapp-testing", locked)
 
+    def test_setup_replaces_the_former_skill_names(self):
+        repo = self.new_repo("former")
+        old = ["sdd-start", "sdd-plan", "sdd-finish", "sdd-help"]
+        picks = [flag for name in old for flag in ("--skill", name)]
+        add = ["npx", "--yes", f"skills@{VERSIONS['skills_cli']}", "add", "tungnxprintway/tungnx-sdd-kit#ce3f1a8a022ea5000d44fa1739b0dcf1c5fa1d26"]
+        self.sh(repo, *add, *picks, "-a", "universal", "-a", "claude-code", "-y")
+        self.assertIn("sdd-plan: tên cũ của tnkit-plan", self.kit("doctor", repo, ok=False).stdout)
+        self.kit("setup", repo)
+        self.assertIn("khớp với kit", self.kit("doctor", repo).stdout)
+        for folder in (".agents/skills", ".claude/skills"):
+            self.assertEqual([n for n in old if (repo / folder / n).exists()], [], folder)
+            self.assertTrue((repo / folder / "tnkit-plan/SKILL.md").is_file(), folder)
+        self.assertFalse(set(old) & json.loads((repo / "skills-lock.json").read_text())["skills"].keys())
+
     def test_uninstall_returns_the_repo_to_its_original_files(self):
         repo = self.new_repo("removed")
         (repo / "AGENTS.md").write_text("# Mine\n")
@@ -278,7 +318,7 @@ class Seams(unittest.TestCase):
         # action, agents (Claude Code detected), scope, repo `code`, BMAD inside, `code` has screens, confirm
         output, code = drive([KIT / "setup"], home, env, ["\r", "\r", "\r", " \r", "\r", " \r", "\r"])
         self.assertEqual(code, 0, output)
-        self.assertTrue((home / "code/.claude/skills/sdd-start/SKILL.md").is_file())
+        self.assertTrue((home / "code/.claude/skills/tnkit-start/SKILL.md").is_file())
         self.assertTrue((home / "code/openspec/config.yaml").is_file())
         self.assertEqual((home / ".local/bin/sdd-kit").resolve(), KIT / "bin/sdd-kit")
         self.assertRegex(output, r"sdd-kit setup \S*/code --agent claude-code --bmad --ui")
@@ -313,12 +353,12 @@ class Seams(unittest.TestCase):
             self.assertIn("khớp với kit", kit("doctor", each).stdout)
         self.assertFalse((repo / ".agents").exists())
         for folder in (".agents/skills", ".claude/skills", ".gemini/config/skills"):
-            self.assertTrue((home / folder / "sdd-plan/SKILL.md").is_file(), folder)
+            self.assertTrue((home / folder / "tnkit-plan/SKILL.md").is_file(), folder)
         self.assertTrue((repo / "openspec/schemas/sdd/schema.yaml").is_file())
-        skill = home / ".agents/skills/sdd-plan/SKILL.md"
+        skill = home / ".agents/skills/tnkit-plan/SKILL.md"
         original = skill.read_text()
         skill.write_text(original + "mine\n")
-        self.assertIn("sdd-plan: đã bị sửa tay", kit("doctor", repo).stdout)
+        self.assertIn("tnkit-plan: đã bị sửa tay", kit("doctor", repo).stdout)
         self.assertEqual(kit("setup", repo, "--global").returncode, 2)
         self.assertEqual(kit("uninstall", "--global").returncode, 1)
         self.assertTrue(skill.read_text().endswith("mine\n"))

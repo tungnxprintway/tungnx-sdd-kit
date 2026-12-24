@@ -25,7 +25,9 @@ from prompts import Option
 KIT = Path(__file__).resolve().parent.parent
 VERSIONS = KIT / "versions.json"
 KIT_REPO = "tungnxprintway/tungnx-sdd-kit"
-KIT_SKILLS = ["sdd-start", "sdd-plan", "sdd-finish", "sdd-help"]
+KIT_SKILLS = ["tnkit-start", "tnkit-plan", "tnkit-finish", "tnkit-help"]
+# Former name -> current name. Setup replaces a former one wherever this kit installed it.
+RENAMED = {f"sdd-{name.removeprefix('tnkit-')}": name for name in KIT_SKILLS}
 # `universal` is .agents/skills. omp, Codex, OpenCode, Antigravity CLI and most others read it,
 # so it is always installed; the remaining agents get links to it.
 BASE_AGENT = "universal"
@@ -69,6 +71,21 @@ class Place:
 
     def locked(self) -> dict[str, dict]:
         return json.loads(self.lock.read_text(encoding="utf-8")).get("skills", {}) if self.lock.is_file() else {}
+
+    def kit_skills(self) -> set[str]:
+        """The kit's own skills here, under their current or former names. Never a namesake from elsewhere."""
+        return {name for name, entry in self.locked().items() if name in {*KIT_SKILLS, *RENAMED} and self.from_kit(entry)}
+
+    def former(self) -> set[str]:
+        """The kit's own skills still installed under a former name."""
+        return self.kit_skills() & RENAMED.keys()
+
+    def from_kit(self, entry: dict) -> bool:
+        """The lock records owner/repo, a git URL, or for a local install a path relative to the lock's project."""
+        if entry.get("sourceType") == "local":
+            kits = {KIT, Path(os.environ.get("SDD_KIT_SOURCE") or KIT).resolve()}
+            return (self.root / entry["source"]).resolve() in kits
+        return bool(re.search(rf"(?:^|[@/]github\.com[:/]){re.escape(KIT_REPO)}(?:\.git)?$", entry["source"]))
 
 
 def run(cmd: list[str], cwd: Path, check: bool = True) -> subprocess.CompletedProcess[str]:
@@ -229,7 +246,7 @@ def refuse_conflicts(place: Place, versions: dict, names: set[str]) -> None:
     foreign = [
         f"{name} (từ {lock[name]['source']})"
         for name in sorted(names & lock.keys())
-        if lock[name]["source"] not in ours and name not in KIT_SKILLS
+        if lock[name]["source"] not in ours and name not in place.kit_skills()
     ]
     # Hermes nests its own skills in category folders.
     present = {
@@ -246,7 +263,8 @@ def refuse_conflicts(place: Place, versions: dict, names: set[str]) -> None:
 
 
 def add_skills(place: Place, versions: dict, picked: list[dict], agents: list[str], with_kit: bool = True) -> None:
-    refuse_conflicts(place, versions, set(skill_names(picked)) | (set(KIT_SKILLS) if with_kit else set()))
+    former = place.former() if with_kit else set()
+    refuse_conflicts(place, versions, set(skill_names(picked)) | (set(KIT_SKILLS) if with_kit else set()) | former)
     flags = [flag for agent in [BASE_AGENT, *agents] for flag in ("-a", agent)]
     sources = [(f"{s['repo']}#{s['commit']}", s["skills"]) for s in picked]
     if with_kit:
@@ -255,6 +273,9 @@ def add_skills(place: Place, versions: dict, picked: list[dict], agents: list[st
         picks = [flag for skill in skills for flag in ("--skill", skill)]
         run(skills_cli(versions, "add", source, *picks, *flags, *place.flags, "-y"), place.root)
         print(f"  ✓ {source.split('#')[0]}: {len(skills)} skill")
+    if former:
+        run(skills_cli(versions, "remove", *sorted(former), *place.flags, "-y"), place.root)
+        print(f"  ✓ đã đổi tên: {', '.join(f'{name} → {RENAMED[name]}' for name in sorted(former))}")
     if place.is_global:
         names = [skill for _, skills in sources for skill in skills]
         hashes = {name: folder_hash(place.root / ".agents/skills" / name) for name in names}
@@ -302,12 +323,21 @@ def uses_ui(root: Path, place: Place) -> bool:
     return not place.is_global or (agents.is_file() and "### Screens and interfaces" in agents.read_text(encoding="utf-8"))
 
 
+def use_current_names(text: str) -> str:
+    """The project owns config.yaml, so only the skill names the kit wrote there follow a rename."""
+    for former, name in RENAMED.items():
+        text = text.replace(f"`{former}`", f"`{name}`")
+    return text
+
+
 def connect_repo(root: Path, agents: list[str], skills_here: bool, bmad: bool = False, ui: bool = False) -> None:
     """The part every project needs, wherever its skills live: schema, config and rules."""
     config = root / "openspec/config.yaml"
     shutil.copytree(KIT / "openspec-schema", root / SCHEMA_DIR, dirs_exist_ok=True)
     if not config.is_file():
         shutil.copy(KIT / "templates/config.yaml", config)
+    elif (text := config.read_text(encoding="utf-8")) != (new := use_current_names(text)):
+        config.write_text(new, encoding="utf-8")
     if bmad:
         setup_bmad(root, Place(root if skills_here else None), [root], "{project-root}/docs/planning")
     set_block(root / "AGENTS.md", rules(bmad, ui))
@@ -378,7 +408,7 @@ def install(
 
 def is_fresh_clone(place: Place) -> bool:
     """The lock names the kit's skills, but none of them is on this machine yet."""
-    names = place.locked().keys() & set(KIT_SKILLS)
+    names = place.kit_skills()
     return not place.is_global and bool(names) and not any((place.root / ".agents/skills" / n).exists() for n in names)
 
 
@@ -417,7 +447,7 @@ def connected(root: Path) -> bool:
 
 
 def has_kit_skills(place: Place) -> bool:
-    return bool(place.locked().keys() & set(KIT_SKILLS))
+    return bool(place.kit_skills())
 
 
 def uninstall(repos: list[Path], is_global: bool) -> int:
@@ -442,7 +472,7 @@ def remove_skills(place: Place, versions: dict) -> None:
         return
     lock = place.locked()
     source = {skill: s["repo"] for s in versions["sources"].values() for skill in s["skills"]}
-    names = {n for n in lock if n in KIT_SKILLS or lock[n]["source"] == source.get(n)}
+    names = place.kit_skills() | {n for n in lock if lock[n]["source"] == source.get(n)}
     if edited := edited_skills(place, versions, names):
         raise KitError(f"skill đã bị sửa tay, chưa gỡ gì: {', '.join(edited)}. Lưu phần sửa hoặc trả về bản gốc trước")
     run(skills_cli(versions, "remove", *sorted(names), *place.flags, "-y"), place.root)
@@ -681,7 +711,7 @@ def guided() -> int:
     print("\nLần sau, cùng lựa chọn mà không cần hỏi:")
     print("\n".join(f"  {command}" for command in commands))
     if repos and not result:
-        print("\nTiếp theo: commit thay đổi trong repo, mở phiên agent mới và nói việc cần làm. Skill `sdd-start` sẽ chọn luồng.")
+        print("\nTiếp theo: commit thay đổi trong repo, mở phiên agent mới và nói việc cần làm. Skill `tnkit-start` sẽ đề xuất luồng để bạn chốt.")
     return result
 
 
@@ -699,8 +729,10 @@ def diagnose_skills(place: Place, versions: dict, traits: set[str] = frozenset()
     folders = [".agents/skills"] + [
         folder for folder in LINK_DIRS if any((place.root / folder / name).exists() for name in KIT_SKILLS)
     ]
+    errors += [f"{name}: tên cũ của {RENAMED[name]}; chạy setup" for name in sorted(place.former())]
+    own = place.kit_skills()
     for name in [*pins, *KIT_SKILLS]:
-        if name not in lock:
+        if name not in (lock if name in pins else own):
             errors.append(f"{name}: chưa cài")
             continue
         if name in pins and lock[name].get("commit") != pins[name]:
@@ -738,7 +770,7 @@ def diagnose_repo(root: Path, place: Place) -> list[str]:
 def report(root: Path | None, versions: dict) -> int:
     """Print how one repository, or only the global skills, compares with the kit."""
     place = Place(root)
-    if root and not place.locked().keys() & set(KIT_SKILLS) and Place(None).locked().keys() & set(KIT_SKILLS):
+    if root and not has_kit_skills(place) and has_kit_skills(Place(None)):
         place = Place(None)
     errors = diagnose_skills(place, versions, ui_traits(root) if root and uses_ui(root, place) else set())
     errors += diagnose_repo(root, place) if root else []
