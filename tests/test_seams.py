@@ -275,13 +275,14 @@ class Seams(unittest.TestCase):
                 (bin_dir / name).symlink_to(found)
         (bin_dir / "claude").symlink_to("/bin/true")
         env = self.env | {"HOME": str(home), "PATH": f"{bin_dir}:/usr/bin:/bin", "TERM": "xterm"}
-        # action, agents (Claude Code detected), scope, repo `code`, no BMAD, confirm
-        output, code = drive([KIT / "setup"], home, env, ["\r", "\r", "\r", " \r", "\r", "\r"])
+        # action, agents (Claude Code detected), scope, repo `code`, BMAD inside, `code` has screens, confirm
+        output, code = drive([KIT / "setup"], home, env, ["\r", "\r", "\r", " \r", "\r", " \r", "\r"])
         self.assertEqual(code, 0, output)
         self.assertTrue((home / "code/.claude/skills/sdd-start/SKILL.md").is_file())
         self.assertTrue((home / "code/openspec/config.yaml").is_file())
         self.assertEqual((home / ".local/bin/sdd-kit").resolve(), KIT / "bin/sdd-kit")
-        self.assertRegex(output, r"sdd-kit setup \S*/code --agent claude-code --bmad")
+        self.assertRegex(output, r"sdd-kit setup \S*/code --agent claude-code --bmad --ui")
+        self.assertTrue((home / "code/.claude/skills/impeccable/SKILL.md").is_file())
         self.assertTrue((home / "code/.claude/skills/bmad-agent-ux-designer/SKILL.md").is_file())
 
     def test_global_install_connects_a_repo_and_uninstalls(self):
@@ -295,8 +296,21 @@ class Seams(unittest.TestCase):
             return subprocess.run([str(KIT / "bin/sdd-kit"), *map(str, args)], env=env, text=True, capture_output=True)
 
         agents = ["--agent", "claude-code", "--agent", "antigravity"]
-        done = kit("setup", repo, "--global", *agents)
+        done = kit("setup", repo, "--global", "--ui", *agents)
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertTrue((home / ".agents/skills/impeccable/SKILL.md").is_file())
+        # The next setup does not repeat --ui; the repository keeps its UI rules.
+        # React Native is not a web interface: without --ui its libraries add no UI skills.
+        mobile = home / "mobile"
+        mobile.mkdir()
+        self.sh(mobile, "git", "init", "-q", "-b", "main")
+        (mobile / "package.json").write_text('{"dependencies": {"react": "19", "react-native": "0.80"}}')
+        self.assertEqual(kit("setup", repo, mobile, "--global", *agents).returncode, 0)
+        self.assertIn("### Screens and interfaces", (repo / "AGENTS.md").read_text())
+        self.assertNotIn("### Screens and interfaces", (mobile / "AGENTS.md").read_text())
+        self.assertFalse((home / ".agents/skills/vercel-react-best-practices").exists())
+        for each in (repo, mobile):
+            self.assertIn("khớp với kit", kit("doctor", each).stdout)
         self.assertFalse((repo / ".agents").exists())
         for folder in (".agents/skills", ".claude/skills", ".gemini/config/skills"):
             self.assertTrue((home / folder / "sdd-plan/SKILL.md").is_file(), folder)
@@ -360,7 +374,8 @@ class Seams(unittest.TestCase):
         web, plain = self.new_repo("web"), self.new_repo("plain")
         (web / "app").mkdir()
         (web / "app/package.json").write_text('{"dependencies": {"react": "19", "@assistant-ui/react": "0.15"}}')
-        self.kit("setup", web, plain, "--ui")
+        self.kit("setup", web, "--ui")
+        self.kit("setup", plain)
 
         def ui_skills(repo):
             names = {n for s in VERSIONS["sources"].values() if s["target"] == "ui" for n in s["skills"]}
@@ -378,6 +393,13 @@ class Seams(unittest.TestCase):
         self.assertIn("shadcn: chưa cài", self.kit("doctor", web, ok=False).stdout)
         self.kit("setup", web)
         self.assertIn("shadcn", ui_skills(web))
+
+        # A web interface package.json does not show: asking for the pack is enough, and it stays.
+        self.kit("setup", plain, "--ui")
+        self.kit("setup", plain)
+        self.assertEqual(ui_skills(plain), {"impeccable", "playwright-cli", "web-design-guidelines"})
+        self.assertIn("### Screens and interfaces", (plain / "AGENTS.md").read_text())
+        self.assertIn("khớp với kit", self.kit("doctor", plain).stdout)
 
     def test_ui_skills_still_have_the_commands_the_workflow_names(self):
         repo = self.new_repo("ui-commands")

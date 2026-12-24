@@ -23,7 +23,7 @@ Bộ kit giúp agent (Claude Code, omp, Hermes, Antigravity...) làm việc có 
 Cần có sẵn Python 3.11+, git, Node 22+. Nếu dùng BMAD thì cần thêm `uv`.
 
 ```bash
-git clone git@github.com:tungnxprintway/tungnx-sdd-kit.git ~/tungnx-sdd-kit
+git clone https://github.com/tungnxprintway/tungnx-sdd-kit.git ~/tungnx-sdd-kit
 ~/tungnx-sdd-kit/setup
 ```
 
@@ -36,7 +36,7 @@ git clone git@github.com:tungnxprintway/tungnx-sdd-kit.git ~/tungnx-sdd-kit
 | Phạm vi? | **Theo project**: mỗi repo giữ phiên bản riêng, không ảnh hưởng nhau |
 | Cài vào repo nào? | Bấm Space để chọn, chọn nhiều repo được |
 | Đặt BMAD ở đâu? | **Trong project** nếu việc lớn thường chỉ nằm ở một repo. **Thư mục riêng** nếu hay đụng nhiều repo |
-| Cài thêm bộ skill giao diện? | **Có**. Chỉ hỏi khi repo có giao diện web, và chỉ cài skill hợp với thư viện repo đang dùng |
+| Repo nào có giao diện web? | Repo thấy có React, Vue, Svelte... trong `package.json` đã được đánh dấu sẵn. Web kiểu khác (HTML thuần, Django, Streamlit...) thì tự bấm Space để đánh dấu |
 | Cài đặt? | Xem lại tóm tắt rồi chọn Có. Trước bước này chưa có gì thay đổi |
 
 Cài xong:
@@ -404,7 +404,7 @@ Chỉ có 4 skill do kit viết, đều bắt đầu bằng `sdd-`. Chúng nối
 | `/impeccable polish`, `/impeccable clarify`... | Chỉnh cho đẹp, viết lại chữ trên màn hình | Bạn gõ |
 | `/web-design-guidelines` | Soát theo bộ luật giao diện web của Vercel | Agent tự gọi, bạn gõ cũng được |
 | `/playwright-cli` | Mở trang thật, chụp màn hình | Agent tự gọi |
-| `/vercel-react-best-practices` | Luật tối ưu tốc độ React | Agent tự gọi |
+| `/vercel-react-best-practices` | Luật tối ưu tốc độ React | Agent tự gọi, chỉ có khi repo dùng React |
 | `/shadcn`, `/assistant-ui`, `/primitives`, `/runtime`, `/update` | Dùng đúng thư viện tương ứng | Agent tự gọi, chỉ có khi repo dùng thư viện đó |
 
 **Thiết kế thì dùng cái nào?** Việc lớn đang làm theo BMAD: `/bmad-agent-ux-designer`. Chỉ một màn hình: `/impeccable shape`. Không dùng cả hai cho cùng một màn hình.
@@ -421,7 +421,7 @@ Các skill chia ticket, code và review code của BMAD cố ý không cài, vì
 |---|---|
 | `sdd-kit setup ~/du-an` | Cài, cập nhật, hoặc tải lại skill sau khi clone repo về máy khác |
 | `sdd-kit setup ~/du-an --bmad` | Như trên, và trả lời "Trong project" cho câu hỏi BMAD |
-| `sdd-kit setup ~/du-an --ui` | Như trên, và trả lời "Có" cho câu hỏi giao diện |
+| `sdd-kit setup ~/du-an --ui` | Như trên, và cài bộ skill giao diện cho mọi repo ghi trong lệnh, kể cả repo kit không tự nhận ra là web |
 | `sdd-kit doctor ~/du-an` | Kiểm tra repo có khớp với kit không |
 | `sdd-kit uninstall ~/du-an` | Gỡ. Giữ lại spec và change của bạn |
 | `sdd-kit planning <thư mục> --repo ~/du-an` | Tạo thư mục kế hoạch BMAD |

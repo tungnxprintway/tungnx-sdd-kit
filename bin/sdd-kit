@@ -24,7 +24,7 @@ from prompts import Option
 
 KIT = Path(__file__).resolve().parent.parent
 VERSIONS = KIT / "versions.json"
-KIT_REPO = "git@github.com:tungnxprintway/tungnx-sdd-kit.git"
+KIT_REPO = "tungnxprintway/tungnx-sdd-kit"
 KIT_SKILLS = ["sdd-start", "sdd-plan", "sdd-finish", "sdd-help"]
 # `universal` is .agents/skills. omp, Codex, OpenCode, Antigravity CLI and most others read it,
 # so it is always installed; the remaining agents get links to it.
@@ -122,7 +122,7 @@ def kit_source() -> str:
 
 
 def ui_traits(root: Path) -> set[str]:
-    """What kind of web interface a repository has. Empty: none."""
+    """What kind of web interface package.json shows. Empty: none seen, which is not proof that there is none."""
     files = run(["git", "ls-files", "-co", "--exclude-standard", "--", "*package.json", "*components.json"], root).stdout
     traits, packages = set(), set()
     for path in (root / name for name in files.splitlines()):
@@ -141,15 +141,16 @@ def ui_traits(root: Path) -> set[str]:
 
 
 def chosen(versions: dict, place: Place, bmad: bool = False, ui: bool = False, traits: set[str] = frozenset()) -> list[dict]:
-    """The sources this place gets. A pack it already has stays, asked for or not."""
+    """The sources this place gets, each with only the skills it needs. What it already has stays, asked for or not."""
     lock = place.locked().keys()
     packs = {"repo"} | ({"planning"} if bmad or "bmad" in lock else set()) | ({"ui"} if ui or "impeccable" in lock else set())
-    return [
-        source
-        for source in versions["sources"].values()
-        if source["target"] in packs
-        and ("needs" not in source or source["needs"] in traits or lock & set(source["skills"]))
-    ]
+    picked = []
+    for source in versions["sources"].values():
+        needs = source.get("needs", {})
+        skills = [s for s in source["skills"] if s not in needs or needs[s] in traits or s in lock]
+        if source["target"] in packs and skills:
+            picked.append(source | {"skills": skills})
+    return picked
 
 
 def skill_names(sources: list[dict]) -> list[str]:
@@ -294,7 +295,11 @@ def uses_bmad(root: Path, place: Place) -> bool:
 
 
 def uses_ui(root: Path, place: Place) -> bool:
-    return "impeccable" in place.locked() and (not place.is_global or bool(ui_traits(root)))
+    """Global skills do not say which repositories have screens; the rules in AGENTS.md do."""
+    if "impeccable" not in place.locked():
+        return False
+    agents = root / "AGENTS.md"
+    return not place.is_global or (agents.is_file() and "### Screens and interfaces" in agents.read_text(encoding="utf-8"))
 
 
 def connect_repo(root: Path, agents: list[str], skills_here: bool, bmad: bool = False, ui: bool = False) -> None:
@@ -328,10 +333,13 @@ def refuse_other_openspec(root: Path) -> None:
         raise KitError(f"{root}/openspec: đã có OpenSpec nhưng thiếu config.yaml; tạo file đó với `schema: sdd` trước")
 
 
-def install(repos: list[Path], agents: list[str], is_global: bool, bmad: bool = False, ui: bool = False) -> int:
-    """bmad, ui: add these packs. Where a pack already is, it is updated either way.
+def install(
+    repos: list[Path], agents: list[str], is_global: bool, bmad: bool = False, ui: list[Path] | None = None
+) -> int:
+    """bmad: add this pack. ui: the repositories to add the UI pack for; None adds it nowhere.
+    Where a pack already is, it is updated either way.
 
-    The UI pack only goes to repositories that have a web interface.
+    Whether a repository has screens is the user's answer. ui_traits only picks the skills for its libraries.
     """
     versions = load_versions()
     if bmad:
@@ -342,22 +350,22 @@ def install(repos: list[Path], agents: list[str], is_global: bool, bmad: bool = 
     prepare_machine(versions)
     if is_global:
         print("Skill global")
-        traits = set().union(*(ui_traits(root) for root in repos))
-        add_skills(Place(None), versions, chosen(versions, Place(None), bmad, ui and bool(traits), traits), agents)
+        with_screens = [root for root in repos if root in (ui or []) or uses_ui(root, Place(None))]
+        traits = set().union(*(ui_traits(root) for root in with_screens))
+        add_skills(Place(None), versions, chosen(versions, Place(None), bmad, ui is not None, traits), agents)
     done, restored = [], []
     for root in repos:
         print(root)
         try:
             place = Place(None if is_global else root)
-            traits = ui_traits(root)
-            has = place.locked()
-            if is_fresh_clone(place) and (not bmad or "bmad" in has) and (not (ui and traits) or "impeccable" in has):
+            wants_ui, has = root in (ui or []), place.locked()
+            if is_fresh_clone(place) and (not bmad or "bmad" in has) and (not wants_ui or "impeccable" in has):
                 restore_locked(place, versions, agents)
                 restored.append(root)
                 continue
             if not is_global:
-                add_skills(place, versions, chosen(versions, place, bmad, ui and bool(traits), traits), agents)
-            connect_repo(root, agents, not is_global, bmad or uses_bmad(root, place), uses_ui(root, place))
+                add_skills(place, versions, chosen(versions, place, bmad, wants_ui, ui_traits(root)), agents)
+            connect_repo(root, agents, not is_global, bmad or uses_bmad(root, place), wants_ui or uses_ui(root, place))
             done.append(root)
         except KitError as error:
             print(f"  ✗ {error}")
@@ -397,7 +405,7 @@ def trust_in_hermes(root: Path, agents: list[str]) -> None:
 
 def cmd_setup(args: argparse.Namespace) -> int:
     repos = [] if args.is_global and not args.path else [git_root(p) for p in args.path or [Path(".")]]
-    return install(repos, args.agent or DEFAULT_AGENTS, args.is_global, args.bmad, args.ui)
+    return install(repos, args.agent or DEFAULT_AGENTS, args.is_global, args.bmad, repos if args.ui else None)
 
 
 def connected(root: Path) -> bool:
@@ -571,6 +579,18 @@ def ask_repos(title: str, minimum: int, installed: bool = False) -> list[Path]:
     return list(dict.fromkeys(paths))
 
 
+def ask_web(repos: list[Path], is_global: bool) -> list[Path]:
+    """Detection only ticks boxes: it cannot see plain HTML, server templates or Streamlit."""
+    options, checked = [], set()
+    for root in repos:
+        found = bool(ui_traits(root))
+        options.append(Option(str(root), root.name, "thấy framework web trong package.json" if found else ""))
+        if found or uses_ui(root, Place(None if is_global else root)):
+            checked.add(str(root))
+    title = "Repo nào có giao diện web? (cài thêm bộ skill thiết kế và soát giao diện)"
+    return [Path(c) for c in prompts.multiselect(title, options, checked)]
+
+
 def ask_agents() -> tuple[list[str], list[str]]:
     """(labels, ids of the skills CLI)"""
     options, checked = [], set()
@@ -629,10 +649,7 @@ def guided() -> int:
     bmad = where == "project"
     planning = Path(prompts.text("Thư mục kế hoạch", "~/sdd-planning")).expanduser() if where == "folder" else None
 
-    web = [root for root in repos if ui_traits(root)]
-    ui = bool(web) and prompts.confirm(
-        f"{', '.join(r.name for r in web)} có giao diện web. Cài thêm bộ skill thiết kế và soát giao diện?", True
-    )
+    web = ask_web(repos, is_global) if repos else []
 
     versions = load_versions()
     print("Tóm tắt")
@@ -640,7 +657,7 @@ def guided() -> int:
     print("  Skill      " + ("dùng chung cả máy: ~/.agents/skills" if is_global else "riêng trong từng repo"))
     print(f"  Repo       {', '.join(str(r) for r in repos) or 'chưa nối repo nào'}")
     print(f"  BMAD       {'trong từng repo, tài liệu ở docs/planning/' if bmad else planning or 'không'}")
-    print(f"  Giao diện  {', '.join(r.name for r in web) if ui else 'không'}")
+    print(f"  Giao diện  {', '.join(r.name for r in web) or 'không'}")
     if installed_openspec() != openspec_version(versions):
         print(f"  Máy        cài lệnh openspec {openspec_version(versions)} vào ~/.local")
     if "hermes-agent" in agents and not is_global:
@@ -651,8 +668,12 @@ def guided() -> int:
         return 1
 
     flags = "".join(f" --agent {a}" for a in agents) or f" --agent {BASE_AGENT}"
-    result = install(repos, agents, is_global, bmad, ui)
-    commands = ["sdd-kit setup" + "".join(f" {shlex.quote(str(r))}" for r in repos) + flags + " --global" * is_global + " --bmad" * bmad + " --ui" * ui]
+    result = install(repos, agents, is_global, bmad, web or None)
+    commands = [
+        "sdd-kit setup" + "".join(f" {shlex.quote(str(r))}" for r in group) + flags
+        + " --global" * is_global + " --bmad" * bmad + " --ui" * (group is web)
+        for group in [g for g in (web, [r for r in repos if r not in web]) if g] or [[]]
+    ]
     if planning:
         result = max(result, install_planning(planning, repos, agents))
         repo_flags = "".join(f" --repo {shlex.quote(str(r))}" for r in repos)
@@ -719,7 +740,7 @@ def report(root: Path | None, versions: dict) -> int:
     place = Place(root)
     if root and not place.locked().keys() & set(KIT_SKILLS) and Place(None).locked().keys() & set(KIT_SKILLS):
         place = Place(None)
-    errors = diagnose_skills(place, versions, ui_traits(root) if root else set())
+    errors = diagnose_skills(place, versions, ui_traits(root) if root and uses_ui(root, place) else set())
     errors += diagnose_repo(root, place) if root else []
     if (found := installed_openspec()) != openspec_version(versions):
         errors.append(f"lệnh openspec: {found or 'chưa có'}, kit ghim {openspec_version(versions)}; chạy setup")
@@ -865,7 +886,7 @@ def main() -> int:
         if name == "setup":
             sub.add_argument("--agent", action="append", default=[], help=agent_help)
             sub.add_argument("--bmad", action="store_true", help="also BMAD inside the repository (docs/planning/)")
-            sub.add_argument("--ui", action="store_true", help="also the UI skills, where there is a web interface")
+            sub.add_argument("--ui", action="store_true", help="also the UI skills, in every repository named here")
     planning = command("planning", cmd_planning, "Create or update the BMAD planning folder")
     planning.add_argument("path", type=Path)
     planning.add_argument("--repo", action="append", type=Path, default=[], help="code repository it plans for; repeatable")

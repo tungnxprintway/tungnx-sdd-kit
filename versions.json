@@ -65,7 +65,6 @@
       "tag": "skill-v4.13.20",
       "commit": "d2467a4db581015a38ace64c73ed188ce4e1fd00",
       "target": "ui",
-      "needs": "web",
       "skills": [
         "impeccable"
       ]
@@ -75,7 +74,6 @@
       "tag": "v0.1.27",
       "commit": "d699ce8a1bab86b75e25caf3c465b821b1ca24a1",
       "target": "ui",
-      "needs": "web",
       "skills": [
         "playwright-cli"
       ]
@@ -85,7 +83,9 @@
       "tag": "agent-skills-18e8440f8e9eebe072fe1617bf19af957e942a97",
       "commit": "18e8440f8e9eebe072fe1617bf19af957e942a97",
       "target": "ui",
-      "needs": "react",
+      "needs": {
+        "vercel-react-best-practices": "react"
+      },
       "skills": [
         "web-design-guidelines",
         "vercel-react-best-practices"
@@ -96,7 +96,9 @@
       "tag": "shadcn@4.24.1",
       "commit": "a3ba5d44947e53034ac124f728e20b3b5b20e53f",
       "target": "ui",
-      "needs": "shadcn",
+      "needs": {
+        "shadcn": "shadcn"
+      },
       "skills": [
         "shadcn"
       ]
@@ -106,7 +108,12 @@
       "tag": null,
       "commit": "ed37b961c3e5888f83c19ec8e32a35642afa1013",
       "target": "ui",
-      "needs": "assistant-ui",
+      "needs": {
+        "assistant-ui": "assistant-ui",
+        "primitives": "assistant-ui",
+        "runtime": "assistant-ui",
+        "update": "assistant-ui"
+      },
       "skills": [
         "assistant-ui",
         "primitives",
