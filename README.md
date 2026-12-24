@@ -453,7 +453,7 @@ Phần này chỉ cần khi muốn nâng phiên bản hoặc sửa chính bộ k
 
 Repo có giao diện web thì thêm [impeccable](https://github.com/pbakaus/impeccable), [Vercel](https://github.com/vercel-labs/agent-skills), [Playwright CLI](https://github.com/microsoft/playwright-cli), [shadcn](https://github.com/shadcn-ui/ui) và [assistant-ui](https://github.com/assistant-ui/skills).
 
-Kit không chứa code của các bộ này. Nó ghim phiên bản trong `versions.json`, và thêm 4 skill của riêng nó: `sdd-start`, `sdd-plan`, `sdd-finish`, `sdd-help`.
+Kit không chứa skill của các bộ này. Nó ghim phiên bản trong `versions.json`, và thêm 4 skill của riêng nó: `sdd-start`, `sdd-plan`, `sdd-finish`, `sdd-help`.
 
 ### Khi các bộ ra bản mới
 
@@ -480,3 +480,11 @@ Test hỏng nghĩa là bản mới làm gãy chỗ nối: sửa `overlay/` hoặ
 | Cách chọn workflow, lập kế hoạch, kết thúc | `skills/` |
 
 Luật riêng của một repo để ở `AGENTS.md` của repo đó, ngoài khối `sdd-kit`. Không đưa nội dung nội bộ hay PRD vào kit.
+
+---
+
+## Giấy phép
+
+Repo để tham khảo và sử dụng, không nhận đóng góp. Bạn được tự do clone, dùng và sửa bản của mình theo giấy phép [MIT](LICENSE).
+
+`openspec-schema/` được tạo từ [OpenSpec](https://github.com/Fission-AI/OpenSpec), giữ [giấy phép MIT gốc](licenses/OpenSpec.txt). Các bộ skill khác được tải từ repo gốc lúc cài và theo giấy phép riêng của từng bộ.
