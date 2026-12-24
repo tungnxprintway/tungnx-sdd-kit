@@ -48,7 +48,18 @@
         "improve-codebase-architecture",
         "codebase-design",
         "grilling",
-        "domain-modeling"
+        "domain-modeling",
+        "wait-what",
+        "writing-for-agents"
+      ]
+    },
+    "anthropic": {
+      "repo": "anthropics/knowledge-work-plugins",
+      "tag": null,
+      "commit": "cda82fc853026cda5cfac488ea6d931cf5c89859",
+      "target": "repo",
+      "skills": [
+        "validate-data"
       ]
     },
     "bmad": {

@@ -376,6 +376,8 @@ Agent có script kiểm tra không bỏ sót mã yêu cầu nào trong PRD. Yêu
 | Tình huống | Làm gì |
 |---|---|
 | **Không biết làm gì tiếp** | `/tnkit-help giờ làm gì tiếp?` |
+| **Đọc câu trả lời mà không hiểu** | `/wait-what`: agent giải thích lại, ngắn và dễ hơn |
+| **Sắp gửi số cho người khác** | `/validate-data doanh thu tháng 11 theo xưởng`: soát join nhân dòng, lệch múi giờ, so kỳ chưa đủ ngày... |
 | Agent lao vào code, không lập kế hoạch | `Dừng lại, dùng /tnkit-start` |
 | Đang làm thì **đổi ý** | `/openspec-update-change đổi thành...`, rồi duyệt lại |
 | Hết phiên, **hôm sau làm tiếp** | `/tnkit-start làm tiếp change <tên-change>` |
@@ -415,6 +417,8 @@ Chỉ có 4 skill do kit viết, đều bắt đầu bằng `tnkit-`. Chúng n�
 | `/systematic-debugging` | Tìm nguyên nhân gốc rồi sửa bug | Superpowers |
 | `/improve-codebase-architecture` | Tìm chỗ code cần tổ chức lại, xuất báo cáo có hình | mattpocock |
 | `/grilling` | Hỏi vặn một kế hoạch hay ý tưởng đến khi rõ hết | mattpocock |
+| `/wait-what` | Giải thích lại câu trả lời vừa rồi cho dễ hiểu | mattpocock |
+| `/validate-data` | Soát số liệu, query, báo cáo trước khi dùng | Anthropic |
 | `/openspec-update-change` | Sửa kế hoạch khi đổi ý | OpenSpec |
 | `/subagent-driven-development` | Làm kế hoạch dài, mỗi task một agent | Superpowers |
 | `/requesting-code-review` | Nhờ review | Superpowers |
@@ -432,6 +436,7 @@ Chỉ có 4 skill do kit viết, đều bắt đầu bằng `tnkit-`. Chúng n�
 | `/finishing-a-development-branch` | Mở PR | Superpowers |
 | `/codebase-design` | Thiết kế hoặc đổi cách chia module | mattpocock |
 | `/domain-modeling` | Thêm, sửa thuật ngữ trong glossary hoặc ADR | mattpocock |
+| `/writing-for-agents` | Viết hoặc sửa skill, `AGENTS.md`, `CLAUDE.md` | mattpocock |
 
 ### Skill BMAD, cho việc lớn
 
@@ -502,7 +507,8 @@ Phần này chỉ cần khi muốn nâng phiên bản hoặc sửa chính bộ k
 | [OpenSpec](https://github.com/Fission-AI/OpenSpec) | Change và spec |
 | [Superpowers](https://github.com/obra/superpowers) | Lập kế hoạch, code, test, debug, review |
 | [Compound Engineering](https://github.com/EveryInc/compound-engineering-plugin) | Bài học |
-| [mattpocock](https://github.com/mattpocock/skills) | Cải thiện kiến trúc |
+| [mattpocock](https://github.com/mattpocock/skills) | Cải thiện kiến trúc, giải thích lại, viết tài liệu cho agent |
+| [Anthropic](https://github.com/anthropics/knowledge-work-plugins) | Soát số liệu |
 
 Repo có giao diện web thì thêm [impeccable](https://github.com/pbakaus/impeccable), [Vercel](https://github.com/vercel-labs/agent-skills), [Playwright CLI](https://github.com/microsoft/playwright-cli), [shadcn](https://github.com/shadcn-ui/ui) và [assistant-ui](https://github.com/assistant-ui/skills).
 

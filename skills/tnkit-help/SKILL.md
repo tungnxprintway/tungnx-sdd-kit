@@ -21,6 +21,8 @@ Skip this for a question about the skills themselves.
 |---|---|
 | Nothing started | `tnkit-start <work>` |
 | A question, a lookup or a data check | `tnkit-start <question>`: answered directly, no workflow |
+| The last answer was hard to follow | `wait-what` |
+| Numbers to check before they are shared | `validate-data <query, report or numbers>` |
 | Idea untested, or goal unclear | `bmad-forge-idea`, `bmad-brainstorming` or `bmad-agent-analyst` |
 | A decision needs cited evidence from code, data, documents or the web | `bmad-deep-recon <question>` |
 | PRD being written, or a screen not designed | `bmad-agent-pm`, `bmad-agent-ux-designer`, `bmad-agent-architect` |

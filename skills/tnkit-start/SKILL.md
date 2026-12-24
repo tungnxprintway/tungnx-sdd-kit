@@ -12,7 +12,7 @@ Answer what only needs an answer. For everything else, recommend the smallest wo
 A request that changes nothing in the repository needs none: a question, an explanation, a lookup, a data check, reading logs, an opinion on code. Do it now, answer in chat, and skip the rest of this skill.
 
 - **Read only.** No file edits, no branch, no OpenSpec change, no writes to a database or service. Keep queries bounded, and run them where the project's instructions allow.
-- **Show the evidence.** For data: the query, the source, and how fresh it is. For code: `path:line`. Say what you could not check.
+- **Show the evidence.** For data: the query, the source, and how fresh it is. For code: `path:line`. Say what you could not check. Numbers the user will report or decide on go through `validate-data` first.
 - **Something is wrong?** Look for the cause with the read-only steps of `systematic-debugging`, report it, and offer the Bug fix workflow. Do not fix it.
 - **Too broad for one answer?** Answer what you can, then offer a full report with `bmad-deep-recon`. It writes files, so run it only after the user agrees.
 

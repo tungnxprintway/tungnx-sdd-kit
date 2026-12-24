@@ -20,6 +20,8 @@ Skills that join a workflow. Inside a workflow, when the condition holds, using 
 | A test or a step fails for an unknown reason, in any workflow | `systematic-debugging` |
 | A module's interface or seam is designed or moved | `codebase-design` |
 | A glossary term or an ADR is added or changed | `domain-modeling`, in the project's own format |
+| A query, metric or report is added or changed, and its numbers will be used | `validate-data` |
+| A skill, `AGENTS.md` or `CLAUDE.md` is written or changed | `writing-for-agents` |
 | The user wants a plan or an idea challenged | `grilling` |
 | A requirement changes after the plan | `openspec-update-change` |
 | Review comments arrive | `receiving-code-review` |
@@ -37,6 +39,8 @@ These rules override the installed skills:
 - Finish through a pull request only. Never merge locally, commit to the default branch, or merge the PR.
 - Run `ce-compound` only as `mode:non-interactive depth:lightweight`, from `tnkit-finish`. Never create `CONCEPTS.md`; terms go in the project's glossary.
 - Before planning or debugging, search `docs/solutions/` for the area being changed.
+- `validate-data` runs read only. Report what failed or could not be checked, and the caveats; give its full report only when the user asks. The project's metric definitions win over its examples.
+- `wait-what` answers in the user's language: short, plain sentences and one concrete example. Its "Simplified Technical English" is about style, not about switching to English.
 
 Each fact has one home: terms in the glossary, lasting decisions in ADRs, current behavior in `openspec/specs/`, plan and progress in the change, lessons in `docs/solutions/`.
 
