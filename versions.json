@@ -26,8 +26,7 @@
         "systematic-debugging",
         "verification-before-completion",
         "requesting-code-review",
-        "receiving-code-review",
-        "finishing-a-development-branch"
+        "receiving-code-review"
       ]
     },
     "compound": {
@@ -50,7 +49,29 @@
         "grilling",
         "domain-modeling",
         "wait-what",
-        "writing-for-agents"
+        "writing-for-agents",
+        "wayfinder",
+        "grill-with-docs",
+        "research",
+        "prototype"
+      ]
+    },
+    "super-board": {
+      "repo": "EricTechPro/super-board",
+      "tag": null,
+      "commit": "d0b7d5a6850614ca809477c1af43d5d7da408726",
+      "target": "repo",
+      "skills": [
+        "pr-security-review"
+      ]
+    },
+    "pstack": {
+      "repo": "michael-denyer/pstack-claude",
+      "tag": "v1.0.2",
+      "commit": "8c884415949b760d67671f030ee275be78cf7dbd",
+      "target": "repo",
+      "skills": [
+        "blast-radius"
       ]
     },
     "anthropic": {

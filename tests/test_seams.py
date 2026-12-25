@@ -218,8 +218,32 @@ class Seams(unittest.TestCase):
             "If `CONCEPTS.md` does not exist, defer creation", (skill / "references/lightweight.md").read_text()
         )
 
-    def test_finishing_still_offers_a_pull_request(self):
-        self.assertRegex((self.skills / "finishing-a-development-branch/SKILL.md").read_text(), r"(?i)pull request")
+    def test_large_work_skills_still_call_only_installed_skills(self):
+        called = set()
+        for name in ("wayfinder", "grill-with-docs"):
+            text = (self.skills / name / "SKILL.md").read_text()
+            # tnkit-start hands these two to the user instead of invoking them.
+            self.assertIn("disable-model-invocation: true", text, name)
+            for call in re.findall(r"Skill tool[^.\n]*", text):
+                called |= set(re.findall(r'"([a-z-]+)"', call))
+        self.assertEqual(called, {"grilling", "domain-modeling", "research", "prototype"})
+        for name in called:
+            self.assertNotIn("disable-model-invocation", (self.skills / name / "SKILL.md").read_text(), name)
+        wayfinder = (self.skills / "wayfinder/SKILL.md").read_text()
+        tracker = (self.skills / "tnkit-start/references/issue-tracker.md").read_text()
+        self.assertIn('"Wayfinding operations"', wayfinder)
+        self.assertIn("## Wayfinding operations", tracker)
+        for label in ("wayfinder:map", "research", "prototype", "grilling", "task"):
+            self.assertIn(label, wayfinder)
+            self.assertIn(label, tracker)
+
+    def test_review_prompts_and_pr_checks_are_where_the_rules_say(self):
+        for path in ("requesting-code-review/code-reviewer.md", "subagent-driven-development/task-reviewer-prompt.md"):
+            self.assertTrue((self.skills / path).is_file(), path)
+        for name in ("pr-security-review", "blast-radius"):
+            self.assertNotIn("disable-model-invocation", (self.skills / name / "SKILL.md").read_text(), name)
+        self.assertIn("origin/HEAD", (self.skills / "pr-security-review/SKILL.md").read_text())
+        self.assertTrue((self.skills / "tnkit-writing/LICENSE").is_file())
 
     def test_architecture_skill_still_calls_only_installed_skills(self):
         skill = self.skills / "improve-codebase-architecture"
@@ -304,6 +328,18 @@ class Seams(unittest.TestCase):
             self.assertTrue((repo / folder / "tnkit-plan/SKILL.md").is_file(), folder)
         self.assertFalse(set(old) & json.loads((repo / "skills-lock.json").read_text())["skills"].keys())
 
+    def test_setup_removes_a_skill_the_kit_dropped(self):
+        repo = self.new_repo("dropped")
+        self.kit("setup", repo)
+        name, source = "finishing-a-development-branch", VERSIONS["sources"]["superpowers"]
+        add = ["npx", "--yes", f"skills@{VERSIONS['skills_cli']}", "add", f"{source['repo']}#{source['commit']}"]
+        self.sh(repo, *add, "--skill", name, "-a", "universal", "-a", "claude-code", "-y")
+        self.assertIn(f"{name}: kit không dùng nữa", self.kit("doctor", repo, ok=False).stdout)
+        self.kit("setup", repo)
+        for folder in (".agents/skills", ".claude/skills"):
+            self.assertFalse((repo / folder / name).exists(), folder)
+        self.assertIn("khớp với kit", self.kit("doctor", repo).stdout)
+
     def test_uninstall_returns_the_repo_to_its_original_files(self):
         repo = self.new_repo("removed")
         (repo / "AGENTS.md").write_text("# Mine\n")
@@ -336,7 +372,7 @@ class Seams(unittest.TestCase):
         (bin_dir / "claude").symlink_to("/bin/true")
         env = self.env | {"HOME": str(home), "PATH": f"{bin_dir}:/usr/bin:/bin", "TERM": "xterm"}
         # action, agents (Claude Code detected), scope, repo `code`, BMAD inside, `code` has screens, confirm
-        output, code = drive([KIT / "setup"], home, env, ["\r", "\r", "\r", " \r", "\r", " \r", "\r"])
+        output, code = drive([KIT / "setup"], home, env, ["\r", "\r", "\r", " \r", "\x1b[B\r", " \r", "\r"])
         self.assertEqual(code, 0, output)
         self.assertTrue((home / "code/.claude/skills/tnkit-start/SKILL.md").is_file())
         self.assertTrue((home / "code/openspec/config.yaml").is_file())
@@ -344,6 +380,13 @@ class Seams(unittest.TestCase):
         self.assertRegex(output, r"sdd-kit setup \S*/code --agent claude-code --bmad --ui")
         self.assertTrue((home / "code/.claude/skills/impeccable/SKILL.md").is_file())
         self.assertTrue((home / "code/.claude/skills/bmad-agent-ux-designer/SKILL.md").is_file())
+
+        # The next run keeps the default answer, no BMAD. `code` is ticked: it already has the kit's UI rules.
+        output, code = drive([KIT / "setup"], home, env, ["\r", "\r", "\r", " \r", "\r", "\r", "\r"])
+        self.assertEqual(code, 0, output)
+        self.assertRegex(output, r"gỡ khỏi code")
+        self.assertFalse((home / "code/.claude/skills/bmad").exists())
+        self.assertTrue((home / "code/.claude/skills/impeccable/SKILL.md").is_file())
 
     def test_global_install_connects_a_repo_and_uninstalls(self):
         home = self.tmp / "global-home"
@@ -425,6 +468,19 @@ class Seams(unittest.TestCase):
         self.assertIn("_bmad/: thiếu", self.kit("doctor", repo, ok=False).stdout)
         self.kit("setup", repo)
         self.assertEqual((repo / "_bmad/config.toml").read_text(), config)
+
+        # Taking BMAD away keeps what the user wrote, and the leftover folder stays out of git.
+        note = repo / "docs/planning/prd.md"
+        note.parent.mkdir(parents=True, exist_ok=True)
+        note.write_text("mine\n")
+        self.kit("setup", repo, "--no-bmad")
+        self.assertEqual(list((repo / ".agents/skills").glob("bm*")), [])
+        self.assertNotIn("### BMAD in this repository", (repo / "AGENTS.md").read_text())
+        self.assertEqual((note.read_text(), (repo / "_bmad/config.toml").read_text()), ("mine\n", config))
+        self.assertNotIn("_bmad", self.sh(repo, "git", "status", "--porcelain", "-uall").stdout)
+        self.assertIn("khớp với kit", self.kit("doctor", repo).stdout)
+        self.kit("setup", repo, "--bmad")
+        self.assertIn("khớp với kit", self.kit("doctor", repo).stdout)
 
         self.kit("uninstall", repo)
         self.assertEqual(json.loads((repo / "skills-lock.json").read_text())["skills"], {})

@@ -14,9 +14,9 @@ A request that changes nothing in the repository needs none: a question, an expl
 - **Read only.** No file edits, no branch, no OpenSpec change, no writes to a database or service. Keep queries bounded, and run them where the project's instructions allow.
 - **Show the evidence.** For data: the query, the source, and how fresh it is. For code: `path:line`. Say what you could not check. Numbers the user will report or decide on go through `validate-data` first.
 - **Something is wrong?** Look for the cause with the read-only steps of `systematic-debugging`, report it, and offer the Bug fix workflow. Do not fix it.
-- **Too broad for one answer?** Answer what you can, then offer a full report with `bmad-deep-recon`. It writes files, so run it only after the user agrees.
+- **Too broad for one answer?** Answer what you can, then offer a cited report with `research`. It writes a file, so run it only after the user agrees.
 
-An operation the user names, such as merging a PR, deploying or rerunning a job, needs no workflow either: follow the project's runbook and its confirmation rules.
+An operation the user orders needs no workflow either. A merge or a deploy goes to `tnkit-ship`; anything else, such as rerunning a job, follows the project's runbook and its confirmation rules.
 
 When it is unclear whether the user wants an answer or a change, answer first and offer the change. A request with both gets its answer first, then the workflow for the change.
 
@@ -34,15 +34,15 @@ Every workflow has the same backbone: `tnkit-plan` → execute → `tnkit-finish
 
 | Workflow | In Vietnamese | Signal | Before the plan | Plan approval |
 |---|---|---|---|---|
-| **Feature** | Tính năng | Observable behavior changes and the goal is clear | | Yes |
+| **Feature** | Tính năng | Observable behavior changes and one session can hold it | `grilling` with `domain-modeling`, when the goal still has open questions | Yes |
 | **Bug fix** | Sửa bug | Something is broken | `systematic-debugging`, up to the root cause | Only when "correct" has more than one reading, or the fix contradicts a spec |
 | **Small change** | Việc nhỏ | Behavior stays the same and the structure stays: rename, docs, version bump, local cleanup | | No |
 | **Architecture improvement** | Cải thiện kiến trúc | Behavior stays the same but the structure is the problem: hard to change, hard to test, one concept spread over many modules | `improve-codebase-architecture` (section 6) | Yes |
-| **Large work** | Việc lớn | Several capabilities, unclear users or goal, or more than one repository | BMAD (section 7), then one plan per epic | Yes, per epic |
+| **Large work** | Việc lớn | Too big or too foggy for one session: several capabilities, decisions that wait on each other, or more than one repository | `wayfinder` (section 7), then one plan per part | Yes, per part |
 
 Observable behavior is what a user or another system relies on: output, schema, metric value, API, schedule, exit code, permission.
 
-Then add every other skill this request needs. "Skills that join a workflow" in `AGENTS.md` lists them with their conditions; a condition that holds makes the skill part of the workflow, not an option. When the choice itself needs evidence from several sources first, offer `bmad-deep-recon`, and come back to this section with its report.
+Then add every other skill this request needs. "Skills that join a workflow" in `AGENTS.md` lists them with their conditions; a condition that holds makes the skill part of the workflow, not an option. When the choice itself needs evidence from several sources first, offer `research`, and come back to this section with its report.
 
 Between two workflows, take the smaller one and name what would move it to the larger one.
 
@@ -83,6 +83,10 @@ Without that file, say so, name `sdd-kit setup .`, and stop.
 
 ## 7. Large work
 
-Name the next skill for the user: `bmad-forge-idea` when the idea is untested, `bmad-agent-analyst` when users or goal are unclear, otherwise `bmad-agent-pm`; then `bmad-agent-ux-designer` when people will see a screen, and `bmad-agent-architect` when a lasting technical decision is open.
+`wayfinder` turns the work into a map of decisions on the issue tracker and settles them one at a time. It makes decisions, not code. An agent cannot invoke it: give the user the command, and stop.
 
-When a `bmad-*` skill is not installed here, say so, name `sdd-kit setup . --bmad` or the separate planning folder if the user has one, and stop.
+- **A map for this work is already open?** `gh issue list --label wayfinder:map` shows it. Give the command with its number, so that the next open decision gets settled: `wayfinder #476`.
+- **No map yet:** `wayfinder <the idea in one or two sentences>`.
+- **The way is clear**, no open ticket and nothing left under "Not yet specified": hand each part to `tnkit-plan` with the map's number and the part's name. One plan per part and per repository.
+
+When `bmad-*` skills are installed here, BMAD is the other way: for work whose PRD or architecture other people must read and approve. Let the user choose one of the two. The order there is `bmad-forge-idea` when the idea is untested, `bmad-agent-analyst` when users or goal are unclear, otherwise `bmad-agent-pm`; then `bmad-agent-ux-designer` when people will see a screen, and `bmad-agent-architect` when a lasting technical decision is open. Not installed and the user wants it: `sdd-kit setup . --bmad`.

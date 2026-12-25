@@ -1,11 +1,11 @@
 ---
 name: tnkit-finish
-description: Use when implementation is done and reviewed, before opening the pull request. Captures the lesson, archives the OpenSpec change, re-verifies the final diff and opens the PR.
+description: Use when implementation is done and reviewed, before opening the pull request. Checks security, captures the lesson, archives the OpenSpec change, re-verifies the final diff and opens the PR.
 ---
 
 # Finish work
 
-Bridges Superpowers to Compound Engineering and back to OpenSpec. The order matters: the screen fixes, the lesson and the archive all edit files, so verification comes after them.
+Bridges Superpowers to Compound Engineering and back to OpenSpec. The order matters: fixes, the lesson and the archive all edit files, so verification comes after them.
 
 ## 1. Preconditions
 
@@ -24,21 +24,33 @@ Only when the diff changes what people see and the UI skills are installed.
 
 No way to run the page here means saying so in the PR, not skipping silently.
 
-## 3. Lesson
+## 3. Security and reach
+
+Commit first: both read the branch's diff.
+
+- **The diff touches sign-in, permissions, secrets, a query or command built from input, file paths, or an endpoint others reach:** have a fresh subagent run `pr-security-review` on the branch. Fix every finding it keeps, each with a test that fails first. Not sure whether the condition holds means it does.
+- **Code outside the diff or another repository relies on what changed:** the PR needs the fact that makes it safe, and its proof. `tnkit-plan` had it from `blast-radius`; run that skill now when it did not, or when the diff went beyond the plan.
+
+Neither applies: say so in one line, and go on.
+
+## 4. Lesson
 
 Only when the work corrected a wrong belief: a failed approach, a real defect found in review, a document or first diagnosis that was wrong. Otherwise skip and say so.
 
-Invoke `ce-compound` with `mode:non-interactive depth:lightweight <what was believed, what is true, the evidence>`.
+Search `docs/solutions/` for the same cause first.
 
-It may also add a test, a lint rule or a coding standard. Read each one. Keep it only when it fails on the old behavior and fits the project's rules; otherwise remove it and mention it in the PR.
+- **First time:** invoke `ce-compound` with `mode:non-interactive depth:lightweight <what was believed, what is true, the evidence>`.
+- **It is already there:** the note did not hold, so a second note will not either. Make the mistake impossible or make it fail. Take the first that fits: a design or type in which it cannot be written, a lint rule whose message names the right way, a test. Show that the check fails on the old mistake. Then update the lesson to name the check. When the check is work of its own, list it as a deferred item instead of leaving it out.
 
-## 4. Archive
+`ce-compound` may also add a test, a lint rule or a coding standard. Read each one. Keep it only when it fails on the old behavior and fits the project's rules; otherwise remove it and mention it in the PR.
+
+## 5. Archive
 
 Skip only when more PRs of the same change follow.
 
 Invoke `openspec-archive-change` and sync the specs. Read the diff of `openspec/specs/`: it must state the behavior that was built, not the behavior that was planned. A change with `skip_specs: true` has no specs to sync; check that the diff really changes no observable behavior.
 
-## 5. Verify the final diff
+## 6. Verify the final diff
 
 Run on the final tree, after the last edit:
 
@@ -47,13 +59,22 @@ Run on the final tree, after the last edit:
 
 Use `verification-before-completion`: report the commands and results you saw. A failure that also exists on the default branch is reported as such, with proof.
 
-## 6. Pull request
+## 7. Pull request
 
-Use `finishing-a-development-branch` and take its push-and-PR option without offering the others. Follow the repository's PR template. The body names the change, the evidence from step 5, the lesson if any, and the deferred items.
+1. **Read `tnkit-writing`.** Run its `writing.py commits` and reword what it names.
+2. **Write the body** in its blocks, into a file outside the repository:
+   - Acceptance criteria: the scenarios of the change's specs, each with the evidence from step 6.
+   - Decisions: the rulings with what each costs if wrong, the deferred items, the lesson.
+   - Risk: the door and the blast radius, with the proven fact from step 3.
 
-Once the PR is open, delete the ledger's folder from step 1, unless more PRs of the same change follow.
+   A PR template of the project adds its own parts; it does not remove these.
+3. **Push and open it:** `git push -u origin HEAD`, then `gh pr create --title "…" --body-file <file>`. A rejected push means the branch moved: look at what is there. NEVER force it without the user's word.
+4. **Post the author notes**, as `references/comments.md` of `tnkit-writing` says.
 
-Do not merge. Report the PR link, the results, and what the user still has to decide. Then hand over as "Handing over" in `AGENTS.md` says. The user merges; give the commands for what may follow:
+Once the PR is open, delete the ledger's folder from step 1, unless more PRs of the same change follow. Leave the branch and its checkout: review comments get fixed there.
 
+NEVER merge here. Report the PR link, its Risk block in one or two lines, the results, and what the user still has to decide. Then hand over as "Handing over" in `AGENTS.md` says:
+
+- To merge: the answer `merge`, or `tnkit-ship merge <pr>` in a new session.
 - Review comments: `receiving-code-review` with the PR number.
-- `## Next changes` in the archived proposal, or the next epic of the PRD: `tnkit-plan` with its name, what it delivers and, for an epic, the PRD path. Say whether it must wait for this merge.
+- `## Next changes` in the archived proposal, or the next part or epic: `tnkit-plan` with its name, what it delivers and its source, the map's number or the PRD path. Say whether it must wait for this merge.

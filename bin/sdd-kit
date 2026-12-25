@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""sdd-kit: one pinned spec-driven workflow (BMAD, OpenSpec, Superpowers, Compound Engineering).
+"""sdd-kit: one pinned spec-driven workflow (OpenSpec, Superpowers, Matt Pocock's skills, Compound Engineering).
 
 Run without arguments for the guided setup. Every choice it offers is also a flag.
 Needs Python 3.11+, git and Node 22+. The BMAD planning folder also needs uv.
@@ -25,9 +25,13 @@ from prompts import Option
 KIT = Path(__file__).resolve().parent.parent
 VERSIONS = KIT / "versions.json"
 KIT_REPO = "tungnxprintway/tungnx-sdd-kit"
-KIT_SKILLS = ["tnkit-start", "tnkit-plan", "tnkit-execute", "tnkit-finish", "tnkit-help"]
+KIT_SKILLS = [
+    "tnkit-start", "tnkit-plan", "tnkit-execute", "tnkit-finish", "tnkit-ship", "tnkit-writing", "tnkit-help",
+]  # fmt: skip
 # Former name -> current name. Setup replaces a former one wherever this kit installed it.
 RENAMED = {f"sdd-{name}": f"tnkit-{name}" for name in ("start", "plan", "finish", "help")}
+# Skill -> source, for what the kit used to install. Setup removes one that still comes from there.
+DROPPED = {"finishing-a-development-branch": "obra/superpowers"}
 # `universal` is .agents/skills. omp, Codex, OpenCode, Antigravity CLI and most others read it,
 # so it is always installed; the remaining agents get links to it.
 BASE_AGENT = "universal"
@@ -79,6 +83,11 @@ class Place:
     def former(self) -> set[str]:
         """The kit's own skills still installed under a former name."""
         return self.kit_skills() & RENAMED.keys()
+
+    def installed_from(self, sources: dict[str, str]) -> set[str]:
+        """Those of these skills that are here and still come from that source."""
+        lock = self.locked()
+        return {name for name, source in sources.items() if name in lock and lock[name]["source"] == source}
 
     def from_kit(self, entry: dict) -> bool:
         """The lock records owner/repo, a git URL, or for a local install a path relative to the lock's project."""
@@ -157,10 +166,16 @@ def ui_traits(root: Path) -> set[str]:
     return set()
 
 
-def chosen(versions: dict, place: Place, bmad: bool = False, ui: bool = False, traits: set[str] = frozenset()) -> list[dict]:
-    """The sources this place gets, each with only the skills it needs. What it already has stays, asked for or not."""
+def chosen(
+    versions: dict, place: Place, bmad: bool | None = None, ui: bool = False, traits: set[str] = frozenset()
+) -> list[dict]:
+    """The sources this place gets, each with only the skills it needs.
+
+    What it already has stays, asked for or not; only bmad=False takes that pack away.
+    """
     lock = place.locked().keys()
-    packs = {"repo"} | ({"planning"} if bmad or "bmad" in lock else set()) | ({"ui"} if ui or "impeccable" in lock else set())
+    has_bmad = "bmad" in lock if bmad is None else bmad
+    packs = {"repo"} | ({"planning"} if has_bmad else set()) | ({"ui"} if ui or "impeccable" in lock else set())
     picked = []
     for source in versions["sources"].values():
         needs = source.get("needs", {})
@@ -204,7 +219,8 @@ def set_block(path: Path, body: str | None, comment: tuple[str, str] = ("<!-- ",
 def ignore_lines(root: Path, skills_here: bool, bmad: bool = False) -> str:
     """Installer output is ignored unless the project already tracks files in it."""
     folders = [".agents/skills/", *(f"{folder}/" for folder in LINK_DIRS[:2])] if skills_here else []
-    folders += ["_bmad/"] if bmad else []
+    # Taking BMAD away leaves _bmad/ on disk, because the user may have settings in it.
+    folders += ["_bmad/"] if bmad or (root / "_bmad").is_dir() else []
     if not folders:
         return ".superpowers/"
     tracked = run(["git", "ls-files", "--", *folders], root).stdout
@@ -262,9 +278,14 @@ def refuse_conflicts(place: Place, versions: dict, names: set[str]) -> None:
         raise KitError(f"{place.name}: skill đã bị sửa tay, đưa phần sửa vào kit trước: {', '.join(edited)}")
 
 
-def add_skills(place: Place, versions: dict, picked: list[dict], agents: list[str], with_kit: bool = True) -> None:
+def add_skills(
+    place: Place, versions: dict, picked: list[dict], agents: list[str], with_kit: bool = True, no_bmad: bool = False
+) -> None:
     former = place.former() if with_kit else set()
-    refuse_conflicts(place, versions, set(skill_names(picked)) | (set(KIT_SKILLS) if with_kit else set()) | former)
+    planning = versions["sources"]["bmad"]
+    bmad = place.installed_from(dict.fromkeys(planning["skills"], planning["repo"])) if no_bmad else set()
+    dropped = bmad | (place.installed_from(DROPPED) if with_kit else set())
+    refuse_conflicts(place, versions, set(skill_names(picked)) | (set(KIT_SKILLS) if with_kit else set()) | former | dropped)
     flags = [flag for agent in [BASE_AGENT, *agents] for flag in ("-a", agent)]
     sources = [(f"{s['repo']}#{s['commit']}", s["skills"]) for s in picked]
     if with_kit:
@@ -273,9 +294,12 @@ def add_skills(place: Place, versions: dict, picked: list[dict], agents: list[st
         picks = [flag for skill in skills for flag in ("--skill", skill)]
         run(skills_cli(versions, "add", source, *picks, *flags, *place.flags, "-y"), place.root)
         print(f"  ✓ {source.split('#')[0]}: {len(skills)} skill")
+    if former | dropped:
+        run(skills_cli(versions, "remove", *sorted(former | dropped), *place.flags, "-y"), place.root)
     if former:
-        run(skills_cli(versions, "remove", *sorted(former), *place.flags, "-y"), place.root)
         print(f"  ✓ đã đổi tên: {', '.join(f'{name} → {RENAMED[name]}' for name in sorted(former))}")
+    if dropped:
+        print(f"  ✓ đã gỡ: {', '.join([*(['BMAD'] if bmad else []), *sorted(dropped - bmad)])}")
     if place.is_global:
         names = [skill for _, skills in sources for skill in skills]
         hashes = {name: folder_hash(place.root / ".agents/skills" / name) for name in names}
@@ -364,10 +388,11 @@ def refuse_other_openspec(root: Path) -> None:
 
 
 def install(
-    repos: list[Path], agents: list[str], is_global: bool, bmad: bool = False, ui: list[Path] | None = None
+    repos: list[Path], agents: list[str], is_global: bool, bmad: bool | None = None, ui: list[Path] | None = None
 ) -> int:
-    """bmad: add this pack. ui: the repositories to add the UI pack for; None adds it nowhere.
-    Where a pack already is, it is updated either way.
+    """bmad: True adds this pack, False takes it away, None leaves it as it is.
+    ui: the repositories to add the UI pack for; None adds it nowhere.
+    Where a pack is and stays, it is updated either way.
 
     Whether a repository has screens is the user's answer. ui_traits only picks the skills for its libraries.
     """
@@ -382,20 +407,23 @@ def install(
         print("Skill global")
         with_screens = [root for root in repos if root in (ui or []) or uses_ui(root, Place(None))]
         traits = set().union(*(ui_traits(root) for root in with_screens))
-        add_skills(Place(None), versions, chosen(versions, Place(None), bmad, ui is not None, traits), agents)
+        picked = chosen(versions, Place(None), bmad, ui is not None, traits)
+        add_skills(Place(None), versions, picked, agents, no_bmad=bmad is False)
     done, restored = [], []
     for root in repos:
         print(root)
         try:
             place = Place(None if is_global else root)
             wants_ui, has = root in (ui or []), place.locked()
-            if is_fresh_clone(place) and (not bmad or "bmad" in has) and (not wants_ui or "impeccable" in has):
+            if is_fresh_clone(place) and bmad in (None, "bmad" in has) and (not wants_ui or "impeccable" in has):
                 restore_locked(place, versions, agents)
                 restored.append(root)
                 continue
             if not is_global:
-                add_skills(place, versions, chosen(versions, place, bmad, wants_ui, ui_traits(root)), agents)
-            connect_repo(root, agents, not is_global, bmad or uses_bmad(root, place), wants_ui or uses_ui(root, place))
+                picked = chosen(versions, place, bmad, wants_ui, ui_traits(root))
+                add_skills(place, versions, picked, agents, no_bmad=bmad is False)
+            with_bmad = uses_bmad(root, place) if bmad is None else bmad
+            connect_repo(root, agents, not is_global, with_bmad, wants_ui or uses_ui(root, place))
             done.append(root)
         except KitError as error:
             print(f"  ✗ {error}")
@@ -470,9 +498,8 @@ def uninstall(repos: list[Path], is_global: bool) -> int:
 def remove_skills(place: Place, versions: dict) -> None:
     if not has_kit_skills(place):
         return
-    lock = place.locked()
     source = {skill: s["repo"] for s in versions["sources"].values() for skill in s["skills"]}
-    names = place.kit_skills() | {n for n in lock if lock[n]["source"] == source.get(n)}
+    names = place.kit_skills() | place.installed_from(source | DROPPED)
     if edited := edited_skills(place, versions, names):
         raise KitError(f"skill đã bị sửa tay, chưa gỡ gì: {', '.join(edited)}. Lưu phần sửa hoặc trả về bản gốc trước")
     run(skills_cli(versions, "remove", *sorted(names), *place.flags, "-y"), place.root)
@@ -638,7 +665,7 @@ def ask_agents() -> tuple[list[str], list[str]]:
 
 
 def guided() -> int:
-    print("\n  sdd-kit · BMAD → OpenSpec → Superpowers → Compound Engineering\n")
+    print("\n  sdd-kit · OpenSpec → Superpowers → Compound Engineering\n")
     action = prompts.select(
         "Bạn muốn làm gì?",
         [
@@ -668,15 +695,15 @@ def guided() -> int:
     title = "Nối luồng vào repo nào? (openspec/ và luật trong AGENTS.md)" if is_global else "Cài vào repo nào?"
     repos = ask_repos(title, 0 if is_global else 1)
     where = prompts.select(
-        "Đặt BMAD ở đâu? (bàn ý tưởng, PRD, UX, kiến trúc cho việc lớn)",
+        "Có dùng BMAD không? (viết PRD, UX, kiến trúc khi cần người khác duyệt)",
         [
-            Option("project", "Trong project", "gõ được ngay trong repo; tài liệu ở docs/planning/"),
-            Option("folder", "Thư mục riêng", "khi một việc lớn thường đụng nhiều repo"),
-            Option("none", "Không cài", "thêm sau cũng được"),
+            Option("none", "Không", "khuyên dùng: việc lớn đã có wayfinder; repo đang có BMAD thì gỡ"),
+            Option("project", "Có, trong project", "gõ được ngay trong repo; tài liệu ở docs/planning/"),
+            Option("folder", "Có, ở thư mục riêng", "khi một việc lớn thường đụng nhiều repo; không để trong repo nữa"),
         ],
-        "folder" if len(repos) > 1 else "project",
     )
     bmad = where == "project"
+    leaving = [] if bmad else [r.name for r in repos if uses_bmad(r, Place(None if is_global else r))]
     planning = Path(prompts.text("Thư mục kế hoạch", "~/sdd-planning")).expanduser() if where == "folder" else None
 
     web = ask_web(repos, is_global) if repos else []
@@ -687,6 +714,8 @@ def guided() -> int:
     print("  Skill      " + ("dùng chung cả máy: ~/.agents/skills" if is_global else "riêng trong từng repo"))
     print(f"  Repo       {', '.join(str(r) for r in repos) or 'chưa nối repo nào'}")
     print(f"  BMAD       {'trong từng repo, tài liệu ở docs/planning/' if bmad else planning or 'không'}")
+    if leaving:
+        print(f"             gỡ khỏi {', '.join(leaving)}; tài liệu đã viết và _bmad/ vẫn còn")
     print(f"  Giao diện  {', '.join(r.name for r in web) or 'không'}")
     if installed_openspec() != openspec_version(versions):
         print(f"  Máy        cài lệnh openspec {openspec_version(versions)} vào ~/.local")
@@ -730,6 +759,8 @@ def diagnose_skills(place: Place, versions: dict, traits: set[str] = frozenset()
         folder for folder in LINK_DIRS if any((place.root / folder / name).exists() for name in KIT_SKILLS)
     ]
     errors += [f"{name}: tên cũ của {RENAMED[name]}; chạy setup" for name in sorted(place.former())]
+    dropped = place.installed_from(DROPPED)
+    errors += [f"{name}: kit không dùng nữa; chạy setup" for name in sorted(dropped)]
     own = place.kit_skills()
     for name in [*pins, *KIT_SKILLS]:
         if name not in (lock if name in pins else own):
@@ -745,7 +776,7 @@ def diagnose_skills(place: Place, versions: dict, traits: set[str] = frozenset()
     sources = {s["repo"] for s in versions["sources"].values() if s["target"] != "ui"}
     errors += [
         f"{name}: kit cố ý không dùng; gỡ bằng `npx skills remove {' '.join([name, *place.flags])}`"
-        for name in sorted(lock.keys() - pins.keys() - set(KIT_SKILLS))
+        for name in sorted(lock.keys() - pins.keys() - set(KIT_SKILLS) - dropped)
         if lock[name]["source"] in sources
     ]
     return errors + [f"{name}: đã bị sửa tay" for name in edited_skills(place, versions, set(pins) | set(KIT_SKILLS))]
@@ -917,7 +948,8 @@ def main() -> int:
         sub.add_argument("--global", dest="is_global", action="store_true", help="skills in the home folder")
         if name == "setup":
             sub.add_argument("--agent", action="append", default=[], help=agent_help)
-            sub.add_argument("--bmad", action="store_true", help="also BMAD inside the repository (docs/planning/)")
+            bmad_help = "add BMAD inside the repository (docs/planning/), or take it away; without either it stays as it is"
+            sub.add_argument("--bmad", action=argparse.BooleanOptionalAction, default=None, help=bmad_help)
             sub.add_argument("--ui", action="store_true", help="also the UI skills, in every repository named here")
     planning = command("planning", cmd_planning, "Create or update the BMAD planning folder")
     planning.add_argument("path", type=Path)

@@ -1,6 +1,6 @@
 # tungnx-sdd-kit
 
-Bộ kit giúp agent (Claude Code, omp, Hermes, Antigravity...) làm việc có quy trình: **hiểu yêu cầu → viết kế hoạch → chờ bạn duyệt → code và test → mở PR**, thay vì lao vào code ngay.
+Bộ kit giúp agent (Claude Code, omp, Hermes, Antigravity...) làm việc có quy trình: **hiểu yêu cầu → viết kế hoạch → chờ bạn duyệt → code và test → mở PR → bạn bảo thì mới merge, deploy**, thay vì lao vào code ngay.
 
 **Mục lục**
 
@@ -36,7 +36,7 @@ git clone https://github.com/tungnxprintway/tungnx-sdd-kit.git ~/tungnx-sdd-kit
 | Cài cho những agent nào? | Agent có trên máy đã được đánh dấu sẵn |
 | Phạm vi? | **Theo project**: mỗi repo giữ phiên bản riêng, không ảnh hưởng nhau |
 | Cài vào repo nào? | Bấm Space để chọn, chọn nhiều repo được |
-| Đặt BMAD ở đâu? | **Trong project** nếu việc lớn thường chỉ nằm ở một repo. **Thư mục riêng** nếu hay đụng nhiều repo |
+| Có dùng BMAD không? | **Không**. Việc lớn đã có `wayfinder`. Chỉ chọn Có khi cần viết PRD, kiến trúc cho người khác duyệt. Repo đang có BMAD mà chọn Không thì kit gỡ BMAD, giữ lại tài liệu đã viết |
 | Repo nào có giao diện web? | Repo thấy có React, Vue, Svelte... trong `package.json` đã được đánh dấu sẵn. Web kiểu khác (HTML thuần, Django, Streamlit...) thì tự bấm Space để đánh dấu |
 | Cài đặt? | Xem lại tóm tắt rồi chọn Có. Trước bước này chưa có gì thay đổi |
 
@@ -75,10 +75,10 @@ flowchart LR
   W --> B["Agent: viết kế hoạch"]
   B --> C["Bạn: duyệt"]
   C --> D["Agent: code, test, mở PR"]
-  D --> E["Bạn: merge PR"]
+  D --> E["Bạn: đọc mục Risk, bảo merge"]
 ```
 
-**Chỉ cần nhớ 2 lệnh:**
+**Chỉ cần nhớ 2 lệnh**, còn merge và deploy thì nói thẳng `merge`, `deploy production`:
 
 | Lệnh | Để | Ví dụ |
 |---|---|---|
@@ -93,15 +93,15 @@ Khi cần sửa, `/tnkit-start` đề xuất workflow như sau, rồi chờ bạ
 | Có thứ đang chạy sai | **Sửa bug** | `systematic-debugging` tìm nguyên nhân gốc | Không, nếu đã rõ thế nào là đúng |
 | Không ai thấy khác gì: đổi tên, sửa tài liệu, nâng version | **Việc nhỏ** | | Không |
 | Không ai thấy khác gì, nhưng code khó sửa, khó test | **Cải thiện kiến trúc** | `improve-codebase-architecture` tìm chỗ cần sửa, bạn chọn một | **Có** |
-| Quá lớn, mơ hồ, nhiều repo | **Việc lớn** | Các skill BMAD | **Có**, từng phần |
+| Quá lớn hoặc quá mơ hồ cho một phiên, nhiều repo | **Việc lớn** | `wayfinder` chốt từng câu hỏi | **Có**, từng phần |
 
 **Xương sống của mọi workflow là spec**, luôn đủ 3 bước này:
 
 ```text
-/tnkit-plan  →  code (chọn 1 trong 3 cách chạy)  →  /tnkit-finish
+/tnkit-plan  →  code  →  /tnkit-finish
 ```
 
-**Xong mỗi bước, agent dừng lại và đưa sẵn lệnh cho bước sau.** Bạn trả lời ngắn để nó làm tiếp ngay, hoặc copy lệnh đó sang session mới. Muốn nó chạy một mạch không dừng thì nói *"chạy hết tới PR"*. Việc nhỏ và bug đã rõ thế nào là đúng thì nó tự chạy một mạch.
+**Xong mỗi bước, agent dừng lại và đưa sẵn một lệnh cho bước sau.** Bạn trả lời ngắn để nó làm tiếp ngay, hoặc copy lệnh đó sang session mới. Muốn nó chạy một mạch không dừng thì nói *"chạy hết tới PR"*. Việc nhỏ và bug đã rõ thế nào là đúng thì nó tự chạy một mạch tới PR.
 
 Các skill khác tham gia khi cần, và đã cần thì agent **phải** dùng: thêm hay sửa hành vi thì có `test-driven-development` (viết test trước), gặp lỗi lạ thì có `systematic-debugging`, có màn hình thì có bộ skill giao diện... Danh sách đầy đủ nằm trong `AGENTS.md` của từng repo.
 
@@ -145,7 +145,7 @@ Các ví dụ bên dưới viết theo kiểu `/tên-skill`. Phần chữ sau t�
 | 3. Đọc và duyệt | **Bạn** | `duyệt` |
 | 4. Code, test, review | Agent | Trả lời ở bước 3, hoặc dán lệnh nó đưa vào session mới |
 | 5. Mở PR | Agent | `/tnkit-finish <tên-change>` |
-| 6. Merge | **Bạn** | Trên GitHub |
+| 6. Merge, deploy | Agent, **khi bạn bảo** | `merge`, rồi `deploy production` |
 
 ### Bước 1: Nói yêu cầu
 
@@ -192,8 +192,8 @@ Bỏ task 3. Thêm trường hợp tháng không có dữ liệu thì hiện "Ch
 
 Ổn thì có hai cách:
 
-- **Làm tiếp ở đây:** trả lời `duyệt`. Agent chạy theo cách nó khuyên dùng.
-- **Làm ở session mới:** copy một trong ba lệnh nó đưa. Dán lệnh nghĩa là bạn đã duyệt. Kế hoạch đã commit nên session mới đọc được.
+- **Làm tiếp ở đây:** trả lời `duyệt`.
+- **Làm ở session mới:** copy lệnh nó đưa. Dán lệnh nghĩa là bạn đã duyệt. Kế hoạch đã commit nên session mới đọc được.
 
 ### Nếu có màn hình
 
@@ -206,13 +206,13 @@ Agent không được tự sửa `DESIGN.md` hay màu sắc chung. Muốn đổi
 
 ### Bước 4: Agent code
 
-Có 3 cách chạy cùng một kế hoạch. Agent luôn đưa đủ ba lệnh và nói nên dùng cách nào:
+Agent tự chọn cách chạy hợp với kế hoạch và đưa **đúng một lệnh**. Hầu hết là dòng đầu tiên. Bạn muốn cách khác thì cứ nói:
 
-| Lệnh | Cách làm | Hợp khi |
+| Lệnh | Cách làm | Agent chọn khi |
 |---|---|---|
-| `/executing-plans làm change <tên-change>` | Một agent làm lần lượt từng task, review một lần ở cuối. **Rẻ nhất** | Kế hoạch ngắn, hoặc các task dính chặt vào nhau |
-| `/subagent-driven-development làm change <tên-change>` | Mỗi task một agent mới và một lượt review, làm lần lượt. **Kỹ nhất, tốn nhất** | Kế hoạch dài mà task sau cần task trước, hoặc sai thì trả giá đắt |
+| `/executing-plans làm change <tên-change>` | Một agent làm lần lượt từng task, review một lần ở cuối. **Rẻ nhất** | Mặc định |
 | `/tnkit-execute <tên-change>` | Các task độc lập chạy **cùng lúc**, mỗi task một bản copy code riêng (worktree), rồi gộp về nhánh của change. Review một lần ở cuối | Kế hoạch dài, có từ 3 task trở lên chạy được cùng lúc |
+| `/subagent-driven-development làm change <tên-change>` | Mỗi task một agent mới và một lượt review, làm lần lượt. **Kỹ nhất, tốn nhất** | Kế hoạch dài mà task sau cần task trước, hoặc sai thì trả giá đắt |
 
 Cách nào cũng viết test trước, code cho test qua, tick vào `tasks.md` và commit. Bạn không cần ngồi canh. Nó chỉ dừng giữa chừng khi gặp việc nguy hiểm hoặc kế hoạch sai nặng.
 
@@ -226,11 +226,26 @@ Code và review xong, trả lời để nó làm tiếp, hoặc mở session m�
 /tnkit-finish <tên-change>
 ```
 
-Nó ghi lại bài học (nếu có), archive change, **chạy lại kiểm tra trên bản cuối**, rồi mở PR.
+Nó lần lượt:
 
-### Bước 6: Bạn merge
+1. **Soát bảo mật**, khi code đụng đăng nhập, phân quyền, secret, SQL, đường dẫn file.
+2. **Ghi bài học**, nếu có. Lỗi đã từng ghi mà vẫn lặp lại thì lần này phải thành test hoặc luật lint.
+3. Archive change, rồi **chạy lại kiểm tra trên bản cuối**.
+4. Mở PR theo [chuẩn viết](#chuẩn-viết-commit-pr-ticket).
 
-Trong PR, xem phần kết quả kiểm tra và phần việc để lại sau. Agent không bao giờ tự merge.
+### Bước 6: Merge và deploy
+
+Agent không bao giờ tự merge hay tự deploy. Bạn đọc mục **Risk** trong PR rồi ra lệnh. Mục đó nói mức rủi ro, **có hoàn tác được không** và **hỏng thì ai bị ảnh hưởng**.
+
+| Bạn nói | Agent làm | Rồi dừng |
+|---|---|---|
+| `merge`, `merge PR 12`, `merge cả 4` | Ghép PR với nhánh chính mới nhất ở một bản copy tạm, chạy kiểm tra ở đó, đạt thì mới merge | Báo commit mới, **không deploy** |
+| `deploy production` | Chờ CI xanh đúng commit đó, deploy theo runbook của project, rồi kiểm tra | Báo đang chạy bản nào |
+| `merge và deploy production` | Lần lượt cả hai | Dừng ngay nếu một bước hỏng |
+
+**Vì sao phải thử lại trước khi merge?** Hai PR đều xanh, không xung đột, gộp lại vẫn có thể hỏng nhau.
+
+Nói `deploy` mà không nói môi trường thì agent hỏi lại. Nó không bao giờ tự dùng `force` để vượt cổng kiểm tra.
 
 ### Kế hoạch to hoặc đụng nhiều spec
 
@@ -329,22 +344,55 @@ Từ đây giống workflow Tính năng, bắt đầu từ bước 2. Khi duyệ
 
 ## 8. Workflow Việc lớn
 
-**Dùng khi:** chưa rõ nên làm gì, việc gồm nhiều phần lớn, hoặc đụng nhiều repo.
+**Dùng khi:** việc quá lớn hoặc quá mơ hồ cho một phiên, gồm nhiều phần, hoặc đụng nhiều repo.
 
-Ý tưởng: dùng các skill BMAD để bàn cho rõ và chia thành phần nhỏ, rồi làm từng phần theo workflow Tính năng.
+Ý tưởng: ghi ra mọi câu hỏi phải chốt, chốt từng câu, rồi làm từng phần theo workflow Tính năng.
 
-### Bước 1: Mở agent ở đúng chỗ
+**Chưa chắc có phải việc lớn không?** Nếu một phiên bàn là xong thì gõ `/grill-with-docs <ý tưởng>`: agent hỏi vặn đến khi rõ, ghi luôn thuật ngữ và quyết định vào repo.
+
+### Bước 1: Vẽ bản đồ
+
+```text
+/wayfinder cảnh báo bất thường và dự báo doanh thu cho xưởng, chưa rõ bắt đầu từ đâu
+```
+
+Agent hỏi bạn đích đến là gì, rồi tạo một issue GitHub làm **bản đồ**, bên dưới là các issue con. Mỗi issue con là **một câu hỏi phải chốt**, chưa phải việc code.
+
+### Bước 2: Chốt từng câu hỏi
+
+Mỗi phiên một câu:
+
+```text
+/wayfinder #476
+```
+
+| Loại câu hỏi | Ai làm |
+|---|---|
+| `research`: thiếu thông tin | Agent tự tra tài liệu, code, web, ghi báo cáo có nguồn |
+| `prototype`: phải nhìn, phải thử mới biết | Agent làm bản thử, bạn xem rồi chọn |
+| `grilling`: cần bạn quyết | Agent hỏi, câu nào cũng có gợi ý sẵn |
+| `task`: phải làm tay trước, như xin quyền | Agent làm phần làm được, phần còn lại đưa bạn danh sách |
+
+### Bước 3: Làm từng phần
+
+Hết câu hỏi thì mỗi phần thành một kế hoạch riêng:
+
+```text
+/tnkit-plan #476 cảnh báo bất thường
+```
+
+Từ đây giống hệt workflow Tính năng, bắt đầu từ bước 2. Phần nào đụng 2 repo thì làm ở mỗi repo một change.
+
+### Cách khác: BMAD, khi cần tài liệu cho người khác duyệt
+
+BMAD viết PRD, thiết kế màn hình và kiến trúc thành tài liệu đầy đủ. Mặc định kit không cài. Muốn có thì chạy `sdd-kit setup ~/du-an --bmad`, hoặc chạy lại `setup` và chọn Có. Một việc chỉ đi theo một trong hai cách.
 
 | Lúc cài bạn chọn | Mở agent ở | Tài liệu nằm ở |
 |---|---|---|
 | Trong project | Chính project đó | `docs/planning/` |
 | Thư mục riêng | `~/sdd-planning` | `~/sdd-planning/_bmad-output/` |
 
-Chưa cài BMAD thì chạy lại `~/tungnx-sdd-kit/setup`, tới câu "Đặt BMAD ở đâu?" chọn một trong hai.
-
-### Bước 2: Bàn ý tưởng (bỏ qua nếu đã rõ)
-
-Chọn **một** cái hợp với bạn lúc này:
+**Bàn ý tưởng** (bỏ qua nếu đã rõ), chọn một cái hợp với bạn lúc này:
 
 | Bạn đang | Gõ |
 |---|---|
@@ -353,7 +401,7 @@ Chọn **một** cái hợp với bạn lúc này:
 | Chưa rõ vấn đề là gì, ai cần | `/bmad-agent-analyst ...` |
 | Cần điều tra code, dữ liệu, tài liệu trước | `/bmad-deep-recon ...` |
 
-### Bước 3: Viết tài liệu
+**Viết tài liệu:**
 
 | Thứ tự | Gõ | Kết quả | Khi nào |
 |---|---|---|---|
@@ -365,9 +413,7 @@ Các skill này hỏi khá nhiều, đó là chủ đích. Mỗi bước nên m�
 
 Project đã có `DESIGN.md` thì UX designer làm theo file đó và không được sửa nó. Muốn đổi màu, đổi component thì nó chỉ ghi thành đề xuất để bạn quyết.
 
-Xong khi các tài liệu đều ghi `status: final` ở đầu file. Hỏi agent đường dẫn để dùng ở bước sau.
-
-### Bước 4: Làm từng phần trong project
+Xong khi các tài liệu đều ghi `status: final` ở đầu file. Rồi làm từng phần trong project:
 
 ```text
 /tnkit-plan <đường-dẫn>/prd.md E01
@@ -375,7 +421,7 @@ Xong khi các tài liệu đều ghi `status: final` ở đầu file. Hỏi agen
 
 Có tài liệu UX hay kiến trúc thì đưa luôn đường dẫn của chúng.
 
-Từ đây giống hệt workflow Tính năng, bắt đầu từ bước 2. `E02` cần `E01` thì merge `E01` xong rồi mới làm; không cần thì làm song song ở session khác được. Phần nào đụng 2 repo thì làm ở mỗi repo một change.
+`E02` cần `E01` thì merge `E01` xong rồi mới làm; không cần thì làm song song ở session khác được.
 
 Agent có script kiểm tra không bỏ sót mã yêu cầu nào trong PRD. Yêu cầu viết bằng lời mà không có mã thì script không thấy, nên lúc duyệt bạn vẫn nên đọc lại PRD.
 
@@ -393,6 +439,9 @@ Agent có script kiểm tra không bỏ sót mã yêu cầu nào trong PRD. Yêu
 | Hết phiên, **hôm sau làm tiếp** | `/tnkit-start làm tiếp change <tên-change>` |
 | Quên tên change | Trong terminal: `openspec list` |
 | **Bỏ hẳn** một change | `Bỏ change <tên-change>, xóa thư mục của nó, đừng archive` |
+| **Muốn merge, deploy** | `merge`, `deploy production`. Session mới thì `/tnkit-ship merge 45` |
+| Sợ sửa chỗ này hỏng chỗ khác | `/blast-radius <thay đổi>`: tìm chỗ bị ảnh hưởng, chạy thử để chứng minh |
+| Muốn soát bảo mật một nhánh hay PR | `/pr-security-review` |
 | Kế hoạch dài, nhiều task độc lập | `/tnkit-execute <tên-change>`: chạy song song |
 | Kế hoạch dài, cần thật kỹ | `/subagent-driven-development`: mỗi task một agent và một lượt review, **tốn hơn nhiều** |
 | Có người góp ý trên PR | `/receiving-code-review xử lý góp ý trên PR #45` |
@@ -407,7 +456,7 @@ Agent có script kiểm tra không bỏ sót mã yêu cầu nào trong PRD. Yêu
 
 ### Skill của kit này
 
-Chỉ có 5 skill do kit viết, đều bắt đầu bằng `tnkit-`. Chúng nối các bộ kia lại với nhau, vì các bộ không biết đến nhau.
+Chỉ có 7 skill do kit viết, đều bắt đầu bằng `tnkit-`. Chúng nối các bộ kia lại với nhau, vì các bộ không biết đến nhau.
 
 | Skill | Việc | Gọi skill gốc nào | Từ bộ |
 |---|---|---|---|
@@ -417,15 +466,41 @@ Chỉ có 5 skill do kit viết, đều bắt đầu bằng `tnkit-`. Chúng n�
 | | | `writing-plans` | Superpowers |
 | `/tnkit-execute` | Làm kế hoạch đã duyệt, các task độc lập chạy song song | Khuôn giao việc, script và cách review của `subagent-driven-development` | Superpowers |
 | | | `test-driven-development` | Superpowers |
-| `/tnkit-finish` | Bài học, archive, kiểm tra lần cuối, mở PR | `ce-compound` | Compound Engineering |
+| `/tnkit-finish` | Soát bảo mật, bài học, archive, kiểm tra lần cuối, mở PR | `pr-security-review` | super-board (bản gốc của Anthropic) |
+| | | `ce-compound` | Compound Engineering |
 | | | `openspec-archive-change` | OpenSpec |
-| | | `verification-before-completion`, `finishing-a-development-branch` | Superpowers |
+| | | `verification-before-completion` | Superpowers |
+| `/tnkit-ship` | Merge, deploy, chỉ khi bạn ra lệnh | Runbook của project | |
+| `/tnkit-writing` | Chuẩn viết commit, PR, ticket, comment. Agent tự đọc, bạn không cần gõ | | Theo chuẩn của super-board |
 | `/tnkit-help` | Trả lời "giờ làm gì tiếp", "nên dùng skill nào" | Không gọi skill nào | |
+
+### Chuẩn viết commit, PR, ticket
+
+Mọi repo dùng kit viết theo một chuẩn, lấy từ [Writing standard](https://erictechpro.github.io/super-board/writing-standard/) của super-board. Nó thay cho Conventional Commits.
+
+```text
+🐛 [fix] receipts: show a size error over 10 MB
+```
+
+| Thứ | Có gì |
+|---|---|
+| Commit | Emoji, loại, phạm vi, nội dung tối đa 72 ký tự, 1 đến 4 gạch đầu dòng |
+| PR | Trạng thái, vấn đề, cách giải quyết, tiêu chí nghiệm thu kèm bằng chứng, lịch sử các vòng, ảnh trước và sau, **Risk** |
+| Ghi chú trong PR | Mỗi file đổi có 3 câu: file để làm gì, đổi gì, vì sao quan trọng. Script tự đăng và cập nhật, không đăng trùng |
+| Ticket | Vấn đề, bối cảnh, hướng sửa, tiêu chí nghiệm thu, rủi ro, chờ ticket nào |
+
+Khác bản gốc ở chỗ: bỏ phần chỉ dành cho board tự động của super-board (nhãn máy đọc, tên các lane), thêm khối ghi quyết định và việc để lại sau, và cho phép tiền tố mã task trong tiêu đề PR. Bản đầy đủ: [`skills/tnkit-writing/`](skills/tnkit-writing/SKILL.md).
 
 ### Skill gốc bạn có thể gõ
 
 | Skill | Việc | Từ bộ |
 |---|---|---|
+| `/wayfinder` | Chia việc lớn, mơ hồ thành từng câu hỏi rồi chốt dần | mattpocock |
+| `/grill-with-docs` | Hỏi vặn một ý tưởng đến khi rõ, ghi lại thuật ngữ và quyết định | mattpocock |
+| `/prototype` | Làm bản thử để trả lời một câu hỏi thiết kế, không merge | mattpocock |
+| `/research` | Tra cứu, ghi báo cáo có nguồn | mattpocock |
+| `/blast-radius` | Tìm chỗ khác bị ảnh hưởng, chạy thử để chứng minh là an toàn | pstack |
+| `/pr-security-review` | Soát bảo mật phần thay đổi, chỉ báo lỗi khai thác được | super-board |
 | `/executing-plans` | Làm theo kế hoạch đã duyệt, một agent làm lần lượt | Superpowers |
 | `/systematic-debugging` | Tìm nguyên nhân gốc rồi sửa bug | Superpowers |
 | `/improve-codebase-architecture` | Tìm chỗ code cần tổ chức lại, xuất báo cáo có hình | mattpocock |
@@ -446,12 +521,11 @@ Chỉ có 5 skill do kit viết, đều bắt đầu bằng `tnkit-`. Chúng n�
 | `/openspec-propose`, `/openspec-archive-change`, `/openspec-sync-specs` | Tạo và đóng change | OpenSpec |
 | `/writing-plans` | Viết `tasks.md` | Superpowers |
 | `/test-driven-development` | Đang code | Superpowers |
-| `/finishing-a-development-branch` | Mở PR | Superpowers |
 | `/codebase-design` | Thiết kế hoặc đổi cách chia module | mattpocock |
 | `/domain-modeling` | Thêm, sửa thuật ngữ trong glossary hoặc ADR | mattpocock |
 | `/writing-for-agents` | Viết hoặc sửa skill, `AGENTS.md`, `CLAUDE.md` | mattpocock |
 
-### Skill BMAD, cho việc lớn
+### Skill BMAD, chỉ có khi bạn chọn cài
 
 | Skill | Việc |
 |---|---|
@@ -477,7 +551,7 @@ Chỉ có 5 skill do kit viết, đều bắt đầu bằng `tnkit-`. Chúng n�
 | `/vercel-react-best-practices` | Luật tối ưu tốc độ React | Agent tự gọi, chỉ có khi repo dùng React |
 | `/shadcn`, `/assistant-ui`, `/primitives`, `/runtime`, `/update` | Dùng đúng thư viện tương ứng | Agent tự gọi, chỉ có khi repo dùng thư viện đó |
 
-**Thiết kế thì dùng cái nào?** Việc lớn đang làm theo BMAD: `/bmad-agent-ux-designer`. Chỉ một màn hình: `/impeccable shape`. Không dùng cả hai cho cùng một màn hình.
+**Thiết kế thì dùng cái nào?** Một màn hình: `/impeccable shape`. Việc lớn đang làm theo BMAD: `/bmad-agent-ux-designer`. Không dùng cả hai cho cùng một màn hình.
 
 Các skill chia ticket, code và review code của BMAD cố ý không cài, vì đã có OpenSpec và Superpowers.
 
@@ -490,7 +564,8 @@ Các skill chia ticket, code và review code của BMAD cố ý không cài, vì
 | Lệnh | Việc |
 |---|---|
 | `sdd-kit setup ~/du-an` | Cài, cập nhật, hoặc tải lại skill sau khi clone repo về máy khác |
-| `sdd-kit setup ~/du-an --bmad` | Như trên, và trả lời "Trong project" cho câu hỏi BMAD |
+| `sdd-kit setup ~/du-an --bmad` | Như trên, và cài BMAD trong project |
+| `sdd-kit setup ~/du-an --no-bmad` | Như trên, và gỡ BMAD khỏi project. Giữ tài liệu đã viết |
 | `sdd-kit setup ~/du-an --ui` | Như trên, và cài bộ skill giao diện cho mọi repo ghi trong lệnh, kể cả repo kit không tự nhận ra là web |
 | `sdd-kit doctor ~/du-an` | Kiểm tra repo có khớp với kit không |
 | `sdd-kit uninstall ~/du-an` | Gỡ. Giữ lại spec và change của bạn |
@@ -498,7 +573,7 @@ Các skill chia ticket, code và review code của BMAD cố ý không cài, vì
 
 Thêm `--agent <id>` để cài cho agent khác, `--global` để dùng chung cho cả máy. Id lấy từ [skills CLI](https://github.com/vercel-labs/skills).
 
-**Kit không ghi đè và không xóa thứ nó không tạo ra**: skill trùng tên từ nguồn khác, skill bạn sửa tay, `openspec/` có sẵn.
+**Kit không ghi đè và không xóa thứ nó không tạo ra**: skill trùng tên từ nguồn khác, skill bạn sửa tay, `openspec/` có sẵn. Skill nào kit từng cài mà nay bỏ thì `setup` tự gỡ.
 
 | Agent | Tình trạng |
 |---|---|
@@ -516,16 +591,18 @@ Phần này chỉ cần khi muốn nâng phiên bản hoặc sửa chính bộ k
 
 | Bộ | Lo phần |
 |---|---|
-| [BMAD](https://github.com/bmad-code-org/BMAD-METHOD) | PRD và kiến trúc cho việc lớn |
 | [OpenSpec](https://github.com/Fission-AI/OpenSpec) | Change và spec |
 | [Superpowers](https://github.com/obra/superpowers) | Lập kế hoạch, code, test, debug, review |
 | [Compound Engineering](https://github.com/EveryInc/compound-engineering-plugin) | Bài học |
-| [mattpocock](https://github.com/mattpocock/skills) | Cải thiện kiến trúc, giải thích lại, viết tài liệu cho agent |
+| [mattpocock](https://github.com/mattpocock/skills) | Việc lớn, cải thiện kiến trúc, giải thích lại, viết tài liệu cho agent |
 | [Anthropic](https://github.com/anthropics/knowledge-work-plugins) | Soát số liệu |
+| [super-board](https://github.com/EricTechPro/super-board) | Soát bảo mật, chuẩn viết |
+| [pstack](https://github.com/michael-denyer/pstack-claude) | Tìm chỗ bị ảnh hưởng. Đây là bản chuyển từ [bản gốc của Cursor](https://github.com/cursor/plugins/tree/main/pstack), để agent tự gọi được |
+| [BMAD](https://github.com/bmad-code-org/BMAD-METHOD) | PRD và kiến trúc, chỉ khi bạn chọn |
 
 Repo có giao diện web thì thêm [impeccable](https://github.com/pbakaus/impeccable), [Vercel](https://github.com/vercel-labs/agent-skills), [Playwright CLI](https://github.com/microsoft/playwright-cli), [shadcn](https://github.com/shadcn-ui/ui) và [assistant-ui](https://github.com/assistant-ui/skills).
 
-Kit không chứa skill của các bộ này. Nó ghim phiên bản trong `versions.json`, và thêm 5 skill của riêng nó: `tnkit-start`, `tnkit-plan`, `tnkit-execute`, `tnkit-finish`, `tnkit-help`. Cách chạy song song của `tnkit-execute` học từ [`implement-spec`](https://github.com/mattpocock/skills/blob/main/skills/engineering/implement-spec/SKILL.md) của Matt Pocock.
+Kit không chứa skill của các bộ này. Nó ghim phiên bản trong `versions.json`, và thêm 7 skill của riêng nó: `tnkit-start`, `tnkit-plan`, `tnkit-execute`, `tnkit-finish`, `tnkit-ship`, `tnkit-writing`, `tnkit-help`. Cách chạy song song của `tnkit-execute` học từ [`implement-spec`](https://github.com/mattpocock/skills/blob/main/skills/engineering/implement-spec/SKILL.md) của Matt Pocock.
 
 ### Khi các bộ ra bản mới
 
@@ -536,7 +613,7 @@ cd ~/tungnx-sdd-kit
 sdd-kit upstream check                 # có gì mới
 sdd-kit upstream bump superpowers      # nâng một bộ
 python3 -m unittest discover tests     # các chỗ nối còn chạy không
-git commit -am "chore: bump superpowers" && git push
+git commit -am "🔧 [chore] upstream: bump superpowers" && git push
 sdd-kit setup ~/du-an                   # cập nhật từng repo
 ```
 
@@ -548,7 +625,9 @@ Test hỏng nghĩa là bản mới làm gãy chỗ nối: sửa `overlay/` hoặ
 |---|---|
 | Luật chung cho các repo | `templates/agents-repo.md` |
 | Định dạng `tasks.md` | `overlay/`, rồi chạy `sdd-kit upstream bump`. Không sửa tay `openspec-schema/` |
-| Thêm, bớt skill | Danh sách `skills` trong `versions.json` |
+| Thêm, bớt skill | Danh sách `skills` trong `versions.json`. Bớt thì ghi thêm vào `DROPPED` trong `bin/sdd-kit`, để `setup` gỡ nó khỏi các repo |
+| Chuẩn viết commit, PR, ticket | `skills/tnkit-writing/`. Bảng emoji có thêm ở `templates/agents-repo.md` |
+| Merge và deploy | `skills/tnkit-ship/` |
 | Cách chọn workflow, lập kế hoạch, chạy song song, kết thúc | `skills/` |
 | Cách đưa lệnh cho bước sau, khi nào khuyên dùng cách chạy nào | `templates/agents-repo.md` |
 
@@ -560,4 +639,4 @@ Luật riêng của một repo để ở `AGENTS.md` của repo đó, ngoài kh�
 
 Repo để tham khảo và sử dụng, không nhận đóng góp. Bạn được tự do clone, dùng và sửa bản của mình theo giấy phép [MIT](LICENSE).
 
-`openspec-schema/` được tạo từ [OpenSpec](https://github.com/Fission-AI/OpenSpec), giữ [giấy phép MIT gốc](licenses/OpenSpec.txt). Các bộ skill khác được tải từ repo gốc lúc cài và theo giấy phép riêng của từng bộ.
+`openspec-schema/` được tạo từ [OpenSpec](https://github.com/Fission-AI/OpenSpec), giữ [giấy phép MIT gốc](licenses/OpenSpec.txt). `skills/tnkit-writing/` phỏng theo [super-board](https://github.com/EricTechPro/super-board), giữ [giấy phép MIT gốc](skills/tnkit-writing/LICENSE). Ghi chú về GitHub trong `skills/tnkit-start/references/` phỏng theo [mattpocock/skills](https://github.com/mattpocock/skills), giữ [giấy phép MIT gốc](licenses/mattpocock.txt). Các bộ skill khác được tải từ repo gốc lúc cài và theo giấy phép riêng của từng bộ.

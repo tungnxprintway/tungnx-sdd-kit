@@ -54,6 +54,6 @@ Do not stop to ask between tasks. Stop only for the four reasons in `SDD/SKILL.m
 
 ## 4. Review once
 
-When every step is ticked, follow `SDD/references/final-review.md`: one review of the whole branch, one implementer for all its findings, one check of those fixes. Then stop reviewing. Once the fixes are committed, add `Final review: clean at <full SHA of HEAD>` to the ledger. Keep the workspace; `tnkit-finish` still reads it.
+When every step is ticked, follow `SDD/references/final-review.md`: one review of the whole branch, one implementer for all its findings, one check of those fixes. "Reviewing code" in `AGENTS.md` says what to add to the reviewer's prompt. Then stop reviewing. Once the fixes are committed, add `Final review: clean at <full SHA of HEAD>` to the ledger. Keep the workspace; `tnkit-finish` still reads it.
 
 Check that `git worktree list` shows no worktree of this change. Report what was built, the test results, the rulings and the deferred items. Then hand over to `tnkit-finish` as "Handing over" in `AGENTS.md` says.
