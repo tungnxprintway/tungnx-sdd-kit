@@ -159,6 +159,23 @@ class Ownership(unittest.TestCase):
         self.assertIn("tnkit-start: chưa cài", kit.diagnose_skills(place, kit.load_versions()))
         self.assertEqual(self.snapshot(), before)
 
+    def test_nothing_is_added_or_removed_when_edits_cannot_be_ruled_out(self):
+        place, versions = self.lock(kit.KIT_REPO), kit.load_versions()
+        self.write({".agents/skills/tnkit-start/notes.md": "mine"})
+        failed = '[{"status": "failed", "error": "Invalid lock"}]'
+        missing = '[{"name": "tnkit-start", "status": "missing"}]'
+        for output, message in (("", "không kiểm tra được"), (failed, "không kiểm tra được"), (missing, "sửa tay.*: tnkit-start")):
+            for act in (
+                lambda: kit.remove_skills(place, versions),
+                lambda: kit.add_skills(place, versions, [], []),
+            ):
+                done = subprocess.CompletedProcess([], 1, output, "")
+                with self.subTest(output), mock.patch.object(kit, "run", return_value=done) as run:
+                    with self.assertRaisesRegex(kit.KitError, message):
+                        act()
+                    ran = {word for call in run.call_args_list for word in call.args[0]}
+                    self.assertFalse(ran & {"add", "remove"})
+
     def test_setup_renames_skills_in_an_edited_config(self):
         self.write({"openspec/config.yaml": "schema: sdd\n# mine: sdd-plan\nrules: use `sdd-plan`\n"})
         self.connect()

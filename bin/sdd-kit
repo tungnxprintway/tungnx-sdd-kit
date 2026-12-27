@@ -236,11 +236,15 @@ def ignore_lines(root: Path, skills_here: bool, bmad: bool = False) -> str:
 
 def changed_skills(place: Place, versions: dict, names: set[str]) -> set[str]:
     """Installed skills whose files do not match the lock: edited by hand, or left behind by a pull."""
-    names = names & place.locked().keys() & place.on_disk()
+    folders = {name: place.root / ".agents/skills" / name for name in names & place.locked().keys()}
+    names = {name for name, folder in folders.items() if folder.is_dir() and any(folder.iterdir())}
     if not names:
         return set()
     if not place.is_global:
-        return check_skills(place.root, versions, names) or set()
+        changed = check_skills(place.root, versions, names)
+        if changed is None:
+            raise KitError(f"{place.name}: không kiểm tra được skill có bị sửa tay không, nên chưa đổi skill nào")
+        return changed
     # The CLI does not check global skills, so the kit records their hashes when it installs them.
     recorded = json.loads(global_hashes().read_text(encoding="utf-8")) if global_hashes().is_file() else {}
     return {n for n in names & recorded.keys() if folder_hash(place.root / ".agents/skills" / n) != recorded[n]}
@@ -248,9 +252,15 @@ def changed_skills(place: Place, versions: dict, names: set[str]) -> set[str]:
 
 def check_skills(folder: Path, versions: dict, names: set[str]) -> set[str] | None:
     """Those whose files differ from the lock in this folder. None: the CLI could not tell."""
-    done = run(skills_cli(versions, "check", *sorted(names)), folder, check=False)
-    changed = set(re.findall(r"(\S+) has local changes", done.stdout))
-    return changed if changed or not done.returncode else None
+    try:
+        entries = json.loads(run(skills_cli(versions, "check", "--json", *sorted(names)), folder, check=False).stdout)
+    except ValueError:
+        return None
+    # An entry without a name is a failure of the whole check. One with a name can fail to reach
+    # its source and still say whether the files here were modified.
+    if any("name" not in entry for entry in entries):
+        return None
+    return {entry["name"] for entry in entries if entry.get("modified") or entry["status"] == "missing"}
 
 
 def left_by_pull(place: Place, versions: dict, names: set[str]) -> set[str]:
@@ -825,7 +835,10 @@ def diagnose_skills(place: Place, versions: dict, traits: set[str] = frozenset()
         for name in sorted(lock.keys() - pins.keys() - set(KIT_SKILLS) - dropped)
         if lock[name]["source"] in sources
     ]
-    changed = changed_skills(place, versions, set(pins) | set(KIT_SKILLS))
+    try:
+        changed = changed_skills(place, versions, set(pins) | set(KIT_SKILLS))
+    except KitError as error:
+        return [*errors, str(error)]
     stale = left_by_pull(place, versions, changed | (place.on_disk() - lock.keys()))
     errors += [f"{name}: còn bản cũ từ trước khi git pull; chạy setup" for name in sorted(stale)]
     return errors + [f"{name}: đã bị sửa tay" for name in sorted(changed - stale)]
