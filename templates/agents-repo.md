@@ -86,7 +86,7 @@ These override the installed skills:
 - The ledger, `progress.md` in the plan's folder under `.superpowers/sdd/`, tells a later session where an execution stands. Its second line is `Mode: <the execute skill>`. When the final review is clean and its fixes are committed, add `Final review: clean at <full SHA of HEAD>`. Ticked steps alone do not mean the change was reviewed.
 - After executing, keep the plan's folder under `.superpowers/sdd/`: its ledger holds the rulings and deferred items, and `tnkit-finish` deletes it.
 - Finish through a pull request only. NEVER commit to the default branch. NEVER merge a PR or deploy without the user's order, and then only with `tnkit-ship`. Task branches of `tnkit-execute` merge into the change's branch.
-- `wayfinder` works on this project's issue tracker: GitHub Issues through `gh`, unless this file names another. `references/issue-tracker.md` of `tnkit-start` has its operations. A cleared map goes to `tnkit-plan`; `to-spec` and `to-tickets` are left out on purpose.
+- `wayfinder` works on this project's issue tracker: GitHub Issues through `gh`, unless this file names another. The issue tracker reference of `tnkit-start` has its operations. A cleared map goes to `tnkit-plan`; `to-spec` and `to-tickets` are left out on purpose.
 - Run `ce-compound` only as `mode:non-interactive depth:lightweight`, from `tnkit-finish`. Never create `CONCEPTS.md`; terms go in the project's glossary.
 - Before planning or debugging, search `docs/solutions/` for the area being changed.
 - `blast-radius` names skills that are not installed, such as `arena` and `unslop`: do those parts yourself.
