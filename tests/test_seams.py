@@ -340,6 +340,46 @@ class Seams(unittest.TestCase):
             self.assertFalse((repo / folder / name).exists(), folder)
         self.assertIn("khớp với kit", self.kit("doctor", repo).stdout)
 
+    def test_setup_after_pulling_a_lock_someone_else_updated(self):
+        repo = self.new_repo("pulled")
+        self.sh(repo, "git", "config", "user.email", "t@t")
+        self.sh(repo, "git", "config", "user.name", "t")
+        self.kit("setup", repo)
+        source, dropped = VERSIONS["sources"]["superpowers"], "finishing-a-development-branch"
+        add = ["npx", "--yes", f"skills@{VERSIONS['skills_cli']}", "add"]
+        flags = ["-a", "universal", "-a", "claude-code", "-y"]
+        self.sh(repo, *add, f"{source['repo']}#{source['commit']}", "--skill", dropped, *flags)
+        self.sh(repo, *add, f"{source['repo']}#v7.0.2", "--skill", "writing-plans", *flags)
+        self.sh(repo, "git", "add", "-A")
+        self.sh(repo, "git", "commit", "-qm", "before")
+        # The pull: the lock moves on, the ignored skill folders stay as they were.
+        lock = json.loads((repo / "skills-lock.json").read_text())
+        del lock["skills"][dropped]
+        current = json.loads((self.repo / "skills-lock.json").read_text())["skills"]
+        lock["skills"]["writing-plans"] = current["writing-plans"]
+        (repo / "skills-lock.json").write_text(json.dumps(lock, indent=2) + "\n")
+        self.sh(repo, "git", "commit", "-qam", "after")
+        skills = repo / ".agents/skills"
+
+        report = self.kit("doctor", repo, ok=False).stdout
+        for name in (dropped, "writing-plans"):
+            self.assertIn(f"{name}: còn bản cũ", report)
+        self.assertNotIn("sửa tay", report)
+
+        # A leftover someone edited is theirs: it stays, and setup still updates the rest.
+        note = skills / dropped / "SKILL.md"
+        original = note.read_text()
+        note.write_text(original + "\nmine\n")
+        self.kit("setup", repo)
+        self.assertTrue(note.read_text().endswith("mine\n"))
+        self.assertEqual((skills / "writing-plans/SKILL.md").read_bytes(), (self.skills / "writing-plans/SKILL.md").read_bytes())
+
+        note.write_text(original)
+        self.kit("setup", repo)
+        for folder in (".agents/skills", ".claude/skills"):
+            self.assertFalse((repo / folder / dropped).exists(), folder)
+        self.assertIn("khớp với kit", self.kit("doctor", repo).stdout)
+
     def test_uninstall_returns_the_repo_to_its_original_files(self):
         repo = self.new_repo("removed")
         (repo / "AGENTS.md").write_text("# Mine\n")

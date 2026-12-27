@@ -563,7 +563,7 @@ Các skill chia ticket, code và review code của BMAD cố ý không cài, vì
 
 | Lệnh | Việc |
 |---|---|
-| `sdd-kit setup ~/du-an` | Cài, cập nhật, hoặc tải lại skill sau khi clone repo về máy khác |
+| `sdd-kit setup ~/du-an` | Cài, cập nhật, hoặc tải lại skill sau khi clone repo về máy khác. Chạy lại sau khi `git pull` có đổi `skills-lock.json`, vì git không mang theo skill |
 | `sdd-kit setup ~/du-an --bmad` | Như trên, và cài BMAD trong project |
 | `sdd-kit setup ~/du-an --no-bmad` | Như trên, và gỡ BMAD khỏi project. Giữ tài liệu đã viết |
 | `sdd-kit setup ~/du-an --ui` | Như trên, và cài bộ skill giao diện cho mọi repo ghi trong lệnh, kể cả repo kit không tự nhận ra là web |

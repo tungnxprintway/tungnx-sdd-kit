@@ -154,7 +154,7 @@ class Ownership(unittest.TestCase):
         self.write({".agents/skills/tnkit-start/SKILL.md": "theirs"})
         before = self.snapshot()
         with self.assertRaisesRegex(kit.KitError, r"tnkit-start \(từ someone/else\)"):
-            kit.refuse_conflicts(place, kit.load_versions(), set(kit.KIT_SKILLS))
+            kit.refuse_conflicts(place, kit.load_versions(), set(kit.KIT_SKILLS), set())
         self.assertIn("không đụng gì", self.quietly(kit.uninstall, [self.root], False))
         self.assertIn("tnkit-start: chưa cài", kit.diagnose_skills(place, kit.load_versions()))
         self.assertEqual(self.snapshot(), before)

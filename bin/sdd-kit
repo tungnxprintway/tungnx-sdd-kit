@@ -89,6 +89,9 @@ class Place:
         lock = self.locked()
         return {name for name, source in sources.items() if name in lock and lock[name]["source"] == source}
 
+    def on_disk(self) -> set[str]:
+        return {path.parent.name for path in (self.root / ".agents/skills").glob("*/SKILL.md")}
+
     def from_kit(self, entry: dict) -> bool:
         """The lock records owner/repo, a git URL, or for a local install a path relative to the lock's project."""
         if entry.get("sourceType") == "local":
@@ -231,18 +234,54 @@ def ignore_lines(root: Path, skills_here: bool, bmad: bool = False) -> str:
 # --- install -------------------------------------------------------------------------
 
 
-def edited_skills(place: Place, versions: dict, names: set[str]) -> list[str]:
-    """Installed skills whose files no longer match the lock."""
-    lock = place.locked()
-    names = {n for n in names & lock.keys() if (place.root / ".agents/skills" / n).is_dir()}
+def changed_skills(place: Place, versions: dict, names: set[str]) -> set[str]:
+    """Installed skills whose files do not match the lock: edited by hand, or left behind by a pull."""
+    names = names & place.locked().keys() & place.on_disk()
     if not names:
-        return []
+        return set()
     if not place.is_global:
-        report = run(skills_cli(versions, "check", *sorted(names)), place.root, check=False).stdout
-        return re.findall(r"(\S+) has local changes", report)
+        return check_skills(place.root, versions, names) or set()
     # The CLI does not check global skills, so the kit records their hashes when it installs them.
     recorded = json.loads(global_hashes().read_text(encoding="utf-8")) if global_hashes().is_file() else {}
-    return [n for n in sorted(names & recorded.keys()) if folder_hash(place.root / ".agents/skills" / n) != recorded[n]]
+    return {n for n in names & recorded.keys() if folder_hash(place.root / ".agents/skills" / n) != recorded[n]}
+
+
+def check_skills(folder: Path, versions: dict, names: set[str]) -> set[str] | None:
+    """Those whose files differ from the lock in this folder. None: the CLI could not tell."""
+    done = run(skills_cli(versions, "check", *sorted(names)), folder, check=False)
+    changed = set(re.findall(r"(\S+) has local changes", done.stdout))
+    return changed if changed or not done.returncode else None
+
+
+def left_by_pull(place: Place, versions: dict, names: set[str]) -> set[str]:
+    """Those of these that are untouched copies of what an earlier committed lock installed.
+
+    Git ignores the skill folders, so a pull moves the lock and leaves them as they were.
+    """
+    left, found = names & place.on_disk(), set()
+    if place.is_global or not left:
+        return found
+    commits = run(["git", "log", "-n", "10", "--format=%H", "--", "skills-lock.json"], place.root, check=False).stdout
+    for commit in commits.split():
+        text = run(["git", "show", f"{commit}:skills-lock.json"], place.root, check=False).stdout
+        if not text or text == place.lock.read_text(encoding="utf-8"):
+            continue
+        with tempfile.TemporaryDirectory() as folder:
+            past = Place(place.root)
+            past.lock = Path(folder, "skills-lock.json")
+            past.lock.write_text(text, encoding="utf-8")
+            Path(folder, ".agents").symlink_to(place.root / ".agents")
+            ours = left & (past.installed_from(kit_sources(versions)) | past.kit_skills())
+            changed = check_skills(Path(folder), versions, ours) if ours else None
+        if changed is not None:
+            found |= ours - changed
+            left -= found
+    return found
+
+
+def kit_sources(versions: dict) -> dict[str, str]:
+    """Skill -> source, for everything the kit installs or used to install from others."""
+    return {skill: s["repo"] for s in versions["sources"].values() for skill in s["skills"]} | DROPPED
 
 
 def global_hashes() -> Path:
@@ -256,7 +295,7 @@ def folder_hash(folder: Path) -> str:
     return digest.hexdigest()
 
 
-def refuse_conflicts(place: Place, versions: dict, names: set[str]) -> None:
+def refuse_conflicts(place: Place, versions: dict, names: set[str], leftover: set[str]) -> None:
     lock = place.locked()
     ours = {source["repo"] for source in versions["sources"].values()}
     foreign = [
@@ -271,10 +310,12 @@ def refuse_conflicts(place: Place, versions: dict, names: set[str]) -> None:
         for pattern in ("*/SKILL.md", "*/*/SKILL.md")
         for path in (place.root / folder).glob(pattern)
     }
-    foreign += [f"{present[name]} (không có trong lockfile)" for name in sorted((names - lock.keys()) & present.keys())]
+    unknown = (names - lock.keys() - leftover) & present.keys()
+    foreign += [f"{present[name]} (không có trong lockfile)" for name in sorted(unknown)]
     if foreign:
         raise KitError(f"{place.name}: đã có skill trùng tên, không ghi đè:\n  " + "\n  ".join(foreign))
-    if edited := edited_skills(place, versions, names):
+    changed = changed_skills(place, versions, names)
+    if edited := sorted(changed - left_by_pull(place, versions, changed)):
         raise KitError(f"{place.name}: skill đã bị sửa tay, đưa phần sửa vào kit trước: {', '.join(edited)}")
 
 
@@ -284,8 +325,10 @@ def add_skills(
     former = place.former() if with_kit else set()
     planning = versions["sources"]["bmad"]
     bmad = place.installed_from(dict.fromkeys(planning["skills"], planning["repo"])) if no_bmad else set()
-    dropped = bmad | (place.installed_from(DROPPED) if with_kit else set())
-    refuse_conflicts(place, versions, set(skill_names(picked)) | (set(KIT_SKILLS) if with_kit else set()) | former | dropped)
+    wanted = set(skill_names(picked)) | (set(KIT_SKILLS) if with_kit else set())
+    leftover = left_by_pull(place, versions, place.on_disk() - place.locked().keys())
+    dropped = (bmad | leftover | (place.installed_from(DROPPED) if with_kit else set())) - wanted
+    refuse_conflicts(place, versions, wanted | former | dropped, leftover)
     flags = [flag for agent in [BASE_AGENT, *agents] for flag in ("-a", agent)]
     sources = [(f"{s['repo']}#{s['commit']}", s["skills"]) for s in picked]
     if with_kit:
@@ -299,7 +342,8 @@ def add_skills(
     if former:
         print(f"  ✓ đã đổi tên: {', '.join(f'{name} → {RENAMED[name]}' for name in sorted(former))}")
     if dropped:
-        print(f"  ✓ đã gỡ: {', '.join([*(['BMAD'] if bmad else []), *sorted(dropped - bmad)])}")
+        pack = dropped & set(planning["skills"])
+        print(f"  ✓ đã gỡ: {', '.join([*(['BMAD'] if pack else []), *sorted(dropped - pack)])}")
     if place.is_global:
         names = [skill for _, skills in sources for skill in skills]
         hashes = {name: folder_hash(place.root / ".agents/skills" / name) for name in names}
@@ -498,9 +542,11 @@ def uninstall(repos: list[Path], is_global: bool) -> int:
 def remove_skills(place: Place, versions: dict) -> None:
     if not has_kit_skills(place):
         return
-    source = {skill: s["repo"] for s in versions["sources"].values() for skill in s["skills"]}
-    names = place.kit_skills() | place.installed_from(source | DROPPED)
-    if edited := edited_skills(place, versions, names):
+    names = place.kit_skills() | place.installed_from(kit_sources(versions))
+    changed = changed_skills(place, versions, names)
+    stale = left_by_pull(place, versions, changed | (place.on_disk() - place.locked().keys()))
+    names |= stale
+    if edited := sorted(changed - stale):
         raise KitError(f"skill đã bị sửa tay, chưa gỡ gì: {', '.join(edited)}. Lưu phần sửa hoặc trả về bản gốc trước")
     run(skills_cli(versions, "remove", *sorted(names), *place.flags, "-y"), place.root)
     if place.is_global:
@@ -779,7 +825,10 @@ def diagnose_skills(place: Place, versions: dict, traits: set[str] = frozenset()
         for name in sorted(lock.keys() - pins.keys() - set(KIT_SKILLS) - dropped)
         if lock[name]["source"] in sources
     ]
-    return errors + [f"{name}: đã bị sửa tay" for name in edited_skills(place, versions, set(pins) | set(KIT_SKILLS))]
+    changed = changed_skills(place, versions, set(pins) | set(KIT_SKILLS))
+    stale = left_by_pull(place, versions, changed | (place.on_disk() - lock.keys()))
+    errors += [f"{name}: còn bản cũ từ trước khi git pull; chạy setup" for name in sorted(stale)]
+    return errors + [f"{name}: đã bị sửa tay" for name in sorted(changed - stale)]
 
 
 def diagnose_repo(root: Path, place: Place) -> list[str]:
